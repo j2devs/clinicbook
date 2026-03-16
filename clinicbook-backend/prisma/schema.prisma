@@ -1,0 +1,224 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Kullanıcı / Klinisyen ────────────────────────────────────────────────────
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  firstName String
+  lastName  String
+  phone     String?
+  address   String?
+  profession Profession @default(other)
+  slug      String   @unique  // booking URL'i için: ahmet-kaya
+  about     String?  @db.Text
+  logoUrl   String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // İlişkiler
+  patients        Patient[]
+  appointments    Appointment[]
+  workingHours    WorkingHours[]
+  blockedDates    BlockedDate[]
+  refreshTokens   RefreshToken[]
+  bookingSettings BookingSettings?
+  notifications   NotificationSettings?
+
+  @@index([email])
+  @@index([slug])
+}
+
+enum Profession {
+  physiotherapist
+  psychologist
+  dentist
+  doctor
+  dietitian
+  other
+}
+
+// ─── Auth ─────────────────────────────────────────────────────────────────────
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([token])
+}
+
+// ─── Hasta ────────────────────────────────────────────────────────────────────
+
+model Patient {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  firstName String
+  lastName  String
+  phone     String
+  email     String?
+  birthDate DateTime?
+  notes     String?  @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  appointments Appointment[]
+
+  @@index([userId])
+  @@index([userId, phone])
+}
+
+// ─── Randevu ──────────────────────────────────────────────────────────────────
+
+model Appointment {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  patientId String?
+  patient   Patient? @relation(fields: [patientId], references: [id], onDelete: SetNull)
+
+  // Booking'den gelen randevular için (kayıtsız hasta)
+  guestName  String?
+  guestPhone String?
+  guestEmail String?
+
+  startTime DateTime
+  endTime   DateTime
+  notes     String?  @db.Text // Kısa not/açıklama
+  status    AppointmentStatus @default(pending)
+  source    AppointmentSource @default(manual) // manual | booking
+
+  // Otomasyon Takip Bayrakları (PRD v3.1)
+  sms24hSent  Boolean @default(false)
+  sms2hSent   Boolean @default(false)
+  surveySent  Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // İlişkiler
+  sessionNotes SessionNote[]
+  survey       Survey?
+
+  @@index([userId])
+  @@index([userId, startTime])
+  @@index([patientId])
+}
+
+// ─── Seans Notları (PRD 5.6) ─────────────────────────────────────────────────
+
+model SessionNote {
+  id            String      @id @default(cuid())
+  appointmentId String
+  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  
+  content       String      @db.Text
+  
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([appointmentId])
+}
+
+// ─── Anketler (PRD 5.7) ──────────────────────────────────────────────────────
+
+model Survey {
+  id            String      @id @default(cuid())
+  appointmentId String      @unique
+  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  
+  score         Int         // 1-5 arası memnuniyet skoru
+  feedback      String?     @db.Text
+  
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([appointmentId])
+}
+
+enum AppointmentStatus {
+  pending
+  confirmed
+  cancelled
+  completed
+  no_show
+}
+
+enum AppointmentSource {
+  manual
+  booking
+}
+
+// ─── Çalışma Saatleri ────────────────────────────────────────────────────────
+
+model WorkingHours {
+  id        String  @id @default(cuid())
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  dayOfWeek Int     // 0=Pazartesi … 6=Pazar
+  isActive  Boolean @default(true)
+  startTime String  // "09:00"
+  endTime   String  // "18:00"
+
+  @@unique([userId, dayOfWeek])
+  @@index([userId])
+}
+
+// ─── Bloke Tarihler ───────────────────────────────────────────────────────────
+
+model BlockedDate {
+  id     String   @id @default(cuid())
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  date   DateTime @db.Date
+  reason String?
+
+  @@unique([userId, date])
+  @@index([userId])
+}
+
+// ─── Booking Ayarları ─────────────────────────────────────────────────────────
+
+model BookingSettings {
+  id              String @id @default(cuid())
+  userId          String @unique
+  user            User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  sessionDuration Int    @default(45) // dakika
+  bufferTime      Int    @default(0)  // dakika
+  welcomeMessage  String? @db.Text
+  isPublic        Boolean @default(true)
+}
+
+// ─── Bildirim Ayarları ────────────────────────────────────────────────────────
+
+model NotificationSettings {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  emailConfirm    Boolean @default(true)
+  smsConfirm      Boolean @default(false)
+  emailReminder24 Boolean @default(true)
+  smsReminder1    Boolean @default(false)
+  emailCancel     Boolean @default(true)
+  emailNoShow     Boolean @default(true)
+}

@@ -1,0 +1,147 @@
+/* ─── ClinicBook Design Tokens ───────────────────────────────────────── */
+
+:root {
+    /* Sayfa zemini */
+    --cb-bg:           #F0F4F8;
+    --cb-bg-card:      #FFFFFF;
+    --cb-bg-subtle:    #F8FAFC;
+    --cb-bg-hover:     #F1F5F9;
+    --cb-bg-input:     #FFFFFF;
+
+    /* Sidebar */
+    --cb-sidebar-bg:         #0F172A;
+    --cb-sidebar-border:     #1E293B;
+    --cb-sidebar-text:       #94A3B8;
+    --cb-sidebar-text-active:#FFFFFF;
+    --cb-sidebar-item-active:#1E293B;
+    --cb-sidebar-item-hover: #1E293B80;
+
+    /* Metin */
+    --cb-text:         #0F172A;
+    --cb-text-muted:   #64748B;
+    --cb-text-faint:   #94A3B8;
+
+    /* Border */
+    --cb-border:       #E2E8F0;
+    --cb-border-focus: #6366F1;
+
+    /* Gölge */
+    --cb-shadow-sm:    0 1px 4px rgba(0,0,0,0.04);
+    --cb-shadow-md:    0 8px 24px rgba(0,0,0,0.08);
+    --cb-shadow-lg:    0 20px 60px rgba(0,0,0,0.12);
+
+    /* Overlay */
+    --cb-overlay:      rgba(15,23,42,0.5);
+
+    /* Marka renkleri (tema bağımsız) */
+    --cb-primary:      #6366F1;
+    --cb-primary-end:  #8B5CF6;
+    --cb-green:        #10B981;
+    --cb-green-end:    #059669;
+    --cb-amber:        #F59E0B;
+    --cb-red:          #EF4444;
+    --cb-pink:         #EC4899;
+
+    /* Durum bg'leri */
+    --cb-primary-bg:   rgba(99,102,241,0.10);
+    --cb-green-bg:     rgba(16,185,129,0.10);
+    --cb-amber-bg:     rgba(245,158,11,0.10);
+    --cb-red-bg:       rgba(239,68,68,0.10);
+    --cb-pink-bg:      rgba(236,72,153,0.10);
+
+    /* Toggle butonu */
+    --cb-toggle-bg:    #F1F5F9;
+    --cb-toggle-icon:  #64748B;
+}
+
+/* ─── Koyu Tema ───────────────────────────────────────────────────────── */
+
+[data-theme="dark"] {
+    /* Sayfa zemini */
+    --cb-bg:           #0D1117;
+    --cb-bg-card:      #161B22;
+    --cb-bg-subtle:    #1C2128;
+    --cb-bg-hover:     #21262D;
+    --cb-bg-input:     #1C2128;
+
+    /* Sidebar — açık temada zaten koyu, dark'ta biraz daha koyu */
+    --cb-sidebar-bg:         #090D13;
+    --cb-sidebar-border:     #161B22;
+    --cb-sidebar-text:       #6B7280;
+    --cb-sidebar-text-active:#F8FAFC;
+    --cb-sidebar-item-active:#21262D;
+    --cb-sidebar-item-hover: #21262D80;
+
+    /* Metin */
+    --cb-text:         #F0F6FC;
+    --cb-text-muted:   #8B949E;
+    --cb-text-faint:   #484F58;
+
+    /* Border */
+    --cb-border:       #30363D;
+    --cb-border-focus: #818CF8;
+
+    /* Gölge — koyu temada daha belirgin */
+    --cb-shadow-sm:    0 1px 4px rgba(0,0,0,0.3);
+    --cb-shadow-md:    0 8px 24px rgba(0,0,0,0.4);
+    --cb-shadow-lg:    0 20px 60px rgba(0,0,0,0.6);
+
+    /* Overlay */
+    --cb-overlay:      rgba(0,0,0,0.7);
+
+    /* Marka renkleri — koyu temada biraz daha parlak */
+    --cb-primary:      #818CF8;
+    --cb-primary-end:  #A78BFA;
+    --cb-green:        #34D399;
+    --cb-green-end:    #10B981;
+    --cb-amber:        #FBBF24;
+    --cb-red:          #F87171;
+    --cb-pink:         #F472B6;
+
+    /* Durum bg'leri — koyu zeminde daha az yoğun */
+    --cb-primary-bg:   rgba(129,140,248,0.12);
+    --cb-green-bg:     rgba(52,211,153,0.12);
+    --cb-amber-bg:     rgba(251,191,36,0.12);
+    --cb-red-bg:       rgba(248,113,113,0.12);
+    --cb-pink-bg:      rgba(244,114,182,0.12);
+
+    /* Toggle butonu */
+    --cb-toggle-bg:    #21262D;
+    --cb-toggle-icon:  #8B949E;
+}
+
+/* ─── Global Reset ────────────────────────────────────────────────────── */
+
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+
+body {
+    background: var(--cb-bg);
+    color: var(--cb-text);
+    transition: background 0.2s ease, color 0.2s ease;
+    margin: 0;
+}
+
+/* input/select için genel dark mode desteği */
+input, select, textarea {
+    background: var(--cb-bg-input);
+    color: var(--cb-text);
+    border-color: var(--cb-border);
+}
+
+input::placeholder, textarea::placeholder {
+    color: var(--cb-text-faint);
+}
+
+/* date input'un takvim ikonunu dark'ta beyaz yap */
+[data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator,
+[data-theme="dark"] input[type="time"]::-webkit-calendar-picker-indicator {
+    filter: invert(1);
+}
+
+/* select option'ları dark'ta */
+[data-theme="dark"] option {
+    background: #1C2128;
+    color: #F0F6FC;
+}
