@@ -44,15 +44,9 @@ Frontend
    Backend klasöründe şu komutu çalıştırarak tabloları oluşturun ve Prisma Client'ı generate edin:
    1 npx prisma db push
 
-4. Uygulamayı Başlatın
-   Backend:
-   1 cd clinicbook-backend
-   2 npm run dev
-   Frontend:
-
-
-1 cd clinicbook-frontend
-2 npm run dev
+5. Hata Yönetimi
+   Sistem genelinde hatalar standartlaştırılmıştır. Backend'den gelen tüm hatalar `{ message: '...' }` formatındadır.
+   Frontend tarafında `getErrorMessage` utility'si kullanılarak kullanıcıya teknik olmayan, anlamlı mesajlar gösterilir.
 
   ---
 
