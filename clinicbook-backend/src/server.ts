@@ -3,10 +3,15 @@ import cors from '@fastify/cors'
 import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'
 import jwt from '@fastify/jwt'
+import multipart from '@fastify/multipart'
+import fastifyStatic from '@fastify/static'
+import path from 'path'
+import fs from 'fs'
 import { routes } from './routes'
 import { initScheduler } from './services/scheduler'
 
 const app = Fastify({
+  bodyLimit: 10485760, // 10MB
   logger: {
     level: process.env.NODE_ENV === 'production' ? 'warn' : 'info',
     transport: process.env.NODE_ENV !== 'production'
@@ -18,7 +23,8 @@ const app = Fastify({
 async function bootstrap() {
   // ─── Plugins ──────────────────────────────────────────────────────────────
   await app.register(helmet, {
-    contentSecurityPolicy: false, // API sunucusu, CSP gerekmez
+    contentSecurityPolicy: false,
+    crossOriginResourcePolicy: { policy: "cross-origin" }, // Resimlerin frontend tarafından çekilmesini sağlar
   })
 
   await app.register(cors, {
@@ -45,11 +51,28 @@ async function bootstrap() {
     },
   })
 
+  await app.register(multipart, {
+    limits: {
+      fileSize: 5242880, // 5MB limit
+    }
+  })
+
+  const uploadsDir = path.join(process.cwd(), 'uploads')
+  if (!fs.existsSync(uploadsDir)) {
+    fs.mkdirSync(uploadsDir, { recursive: true })
+  }
+
+  await app.register(fastifyStatic, {
+    root: uploadsDir,
+    prefix: '/uploads/',
+    decorateReply: false, // Diğer pluginlerle çakışmaması için
+  })
+
   // ─── Routes ───────────────────────────────────────────────────────────────
   await app.register(routes)
 
   // ─── Global error handler ─────────────────────────────────────────────────
-  app.setErrorHandler((error, _req, reply) => {
+  app.setErrorHandler((error: any, _req, reply) => {
     app.log.error(error)
 
     if (error.statusCode === 429) {

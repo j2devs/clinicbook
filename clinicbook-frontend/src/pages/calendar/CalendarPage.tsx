@@ -1,120 +1,100 @@
-import { useState, useRef, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import AppointmentModal from '@/components/shared/AppointmentModal'
-import { useAppointmentStore, useAuthStore } from '@/store'
-import { format, startOfWeek, addDays, isSameDay, addHours, differenceInHours, startOfDay } from 'date-fns'
-import { tr } from 'date-fns/locale'
+import { useAppointmentStore } from '@/store'
+import { startOfWeek, addDays, isSameDay, addHours, differenceInHours, startOfDay } from 'date-fns'
+import toast from 'react-hot-toast'
 
-const DAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar']
-const HOURS = Array.from({ length: 13 }, (_, i) => i + 8) // 08:00 - 20:00
-const CELL_HEIGHT = 56
-
-const COLORS = [
-    { bg: 'var(--cb-primary-bg)', border: '#6366F1', text: '#4338CA' },
-    { bg: 'var(--cb-green-bg)', border: '#10B981', text: '#065F46' },
-    { bg: '#FFF7ED', border: '#F59E0B', text: '#92400E' },
-    { bg: '#FDF2F8', border: '#EC4899', text: '#9D174D' },
-    { bg: 'var(--cb-primary-bg)', border: '#0EA5E9', text: '#0C4A6E' },
-    { bg: 'var(--cb-primary-bg)', border: '#8B5CF6', text: '#5B21B6' },
-]
-
-const STATUS_CONFIG = {
-    confirmed: { label: 'Onaylı', color: '#10B981' },
-    pending: { label: 'Bekliyor', color: '#F59E0B' },
-    cancelled: { label: 'İptal', color: '#EF4444' },
-    completed: { label: 'Tamamlandı', color: '#6366F1' },
-    no_show: { label: 'Gelmedi', color: 'var(--cb-text-faint)' },
-}
-
-type Status = keyof typeof STATUS_CONFIG
 type ViewType = 'week' | 'day'
+type Status = 'pending' | 'confirmed' | 'cancelled' | 'completed' | 'no_show'
 
 interface UIAppointment {
     id: string
+    patient: string
+    phone?: string
+    notes?: string
     day: number
     hour: number
-    patient: string
     duration: number
     status: Status
     colorIdx: number
-    phone?: string
-    notes?: string
-    original: any // Backend objesi
+    original: any
 }
 
+const DAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar']
+const HOURS = Array.from({ length: 13 }, (_, i) => i + 8) // 08:00 - 20:00
+const COLORS = [
+    { bg: 'rgba(99,102,241,0.12)', border: '#6366F1', text: '#4338CA' },
+    { bg: 'rgba(16,185,129,0.12)', border: '#10B981', text: '#065F46' },
+    { bg: 'rgba(245,158,11,0.12)', border: '#F59E0B', text: '#92400E' },
+    { bg: 'rgba(236,72,153,0.12)', border: '#EC4899', text: '#9D174D' },
+    { bg: 'rgba(14,165,233,0.12)', border: '#0EA5E9', text: '#075985' },
+    { bg: 'rgba(139,92,246,0.12)', border: '#8B5CF6', text: '#5B21B6' },
+]
+
+const STATUS_CONFIG: Record<Status, { label: string, color: string }> = {
+    pending: { label: 'Bekliyor', color: '#F59E0B' },
+    confirmed: { label: 'Onaylandı', color: '#10B981' },
+    cancelled: { label: 'İptal', color: '#EF4444' },
+    completed: { label: 'Tamamlandı', color: '#6366F1' },
+    no_show: { label: 'Gelmedi', color: '#64748B' },
+}
+
+const CELL_HEIGHT = 80
+
 export default function CalendarPage() {
-    const { appointments, fetchAppointments, updateStatus, updateAppointment, deleteAppointment } = useAppointmentStore()
+    const { appointments, fetchAppointments, updateStatus, updateAppointment, deleteAppointment, createAppointment } = useAppointmentStore()
     const [view, setView] = useState<ViewType>('week')
-    const [selectedDay, setSelectedDay] = useState(0)
-    const [modal, setModal] = useState<UIAppointment | null>(null)
-    const [showAppointmentModal, setShowAppointmentModal] = useState(false)
-    const [hoveredCell, setHoveredCell] = useState<{ day: number; hour: number } | null>(null)
     const [weekOffset, setWeekOffset] = useState(0)
+    const [selectedDay, setSelectedDay] = useState(new Date().getDay() === 0 ? 6 : new Date().getDay() - 1)
+    const [modal, setModal] = useState<UIAppointment | null>(null)
     const [editMode, setEditMode] = useState(false)
     const [editForm, setEditForm] = useState({ patient: '', phone: '', notes: '' })
-    const [dragOver, setDragOver] = useState<{ day: number; hour: number } | null>(null)
     const [dragging, setDragging] = useState<string | null>(null)
+    const [dragOver, setDragOver] = useState<{ day: number, hour: number } | null>(null)
+    const [resizing, setResizing] = useState<string | null>(null)
+    const [resizeDelta, setResizeDelta] = useState(0)
 
-    const dragId = useRef<string | null>(null)
-    const resizeId = useRef<string | null>(null)
-    const resizeStartY = useRef<number>(0)
-    const resizeStartDuration = useRef<number>(1)
+    const [showAppointmentModal, setShowAppointmentModal] = useState(false)
+    const [appointmentModalData, setAppointmentModalData] = useState<{ date: string; time: string } | null>(null)
+    const [hoveredCell, setHoveredCell] = useState<{ day: number; hour: number } | null>(null)
 
-    const today = startOfDay(new Date())
-    const currentStartOfWeek = useMemo(() => {
-        const d = startOfWeek(new Date(), { weekStartsOn: 1 })
-        return addDays(d, weekOffset * 7)
-    }, [weekOffset])
-
-    const weekDates = DAYS.map((_, i) => addDays(currentStartOfWeek, i))
-    
-    const isDateToday = (date: Date) => isSameDay(date, new Date())
-    const displayIndices = view === 'week' ? DAYS.map((_, i) => i) : [selectedDay]
-
-    // Backend -> UI Mapping
-    const uiAppointments = useMemo(() => {
-        return appointments.map((apt, idx) => {
-            const start = new Date(apt.startTime)
-            const end = new Date(apt.endTime)
-            const dayIdx = weekDates.findIndex(d => isSameDay(d, start))
-            
-            return {
-                id: apt.id,
-                day: dayIdx,
-                hour: start.getHours(),
-                duration: Math.max(1, differenceInHours(end, start)),
-                patient: apt.patient ? `${apt.patient.firstName} ${apt.patient.lastName}` : apt.guestName || 'Bilinmeyen',
-                status: apt.status as Status,
-                colorIdx: idx % COLORS.length,
-                phone: apt.patient?.phone || apt.guestPhone,
-                notes: apt.notes,
-                original: apt
-            }
-        }).filter(a => a.day !== -1) // Sadece bu haftadakiler
-    }, [appointments, weekDates])
+    const start = useMemo(() => startOfWeek(addDays(new Date(), weekOffset * 7), { weekStartsOn: 1 }), [weekOffset])
+    const weekDates = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(start, i)), [start])
 
     useEffect(() => {
-        const start = currentStartOfWeek.toISOString()
-        const end = addDays(currentStartOfWeek, 7).toISOString()
-        fetchAppointments(start, end)
-    }, [currentStartOfWeek])
+        fetchAppointments(weekDates[0].toISOString(), weekDates[6].toISOString())
+    }, [weekDates, fetchAppointments])
 
-    const getApp = (day: number, hour: number) =>
-        uiAppointments.find(a => a.day === day && a.hour === hour)
+    const uiAppointments = useMemo(() => {
+        return appointments.map(apt => {
+            const aptDate = new Date(apt.startTime)
+            const dayIdx = weekDates.findIndex(d => isSameDay(d, aptDate))
+            if (dayIdx === -1) return null
 
-    const hasConflict = (day: number, hour: number, duration: number, excludeId: string) =>
-        uiAppointments.some(a =>
-            a.id !== excludeId &&
-            a.day === day &&
-            a.hour < hour + duration &&
-            a.hour + a.duration > hour
-        )
+            return {
+                id: apt.id,
+                patient: apt.patient ? `${apt.patient.firstName} ${apt.patient.lastName}` : apt.guestName || 'Bilinmeyen',
+                phone: apt.patient?.phone || apt.guestPhone,
+                notes: apt.notes,
+                day: dayIdx,
+                hour: aptDate.getHours(),
+                duration: differenceInHours(new Date(apt.endTime), aptDate) || 1,
+                status: apt.status as Status,
+                colorIdx: Math.abs(apt.id.split('').reduce((a, b) => a + b.charCodeAt(0), 0)) % COLORS.length,
+                original: apt
+            }
+        }).filter(Boolean) as UIAppointment[]
+    }, [appointments, weekDates])
 
     const handleCellClick = (day: number, hour: number) => {
         if (dragging) return
-        const app = getApp(day, hour)
+        const app = uiAppointments.find(a => a.day === day && a.hour === hour)
         if (app) { setModal(app); setEditMode(false); return }
         const occupied = uiAppointments.some(a => a.day === day && a.hour <= hour && a.hour + a.duration > hour)
         if (!occupied) {
+            const date = weekDates[day].toISOString().slice(0, 10)
+            const time = `${String(hour).padStart(2, '0')}:00`
+            setAppointmentModalData({ date, time })
             setShowAppointmentModal(true)
         }
     }
@@ -134,151 +114,133 @@ export default function CalendarPage() {
     const saveEdit = async () => {
         if (!modal) return
         await updateAppointment(modal.id, { notes: editForm.notes })
-        setModal(prev => prev ? { ...prev, ...editForm } : null)
+        setModal(null)
         setEditMode(false)
     }
 
     const repeatNextWeek = async (apt: UIAppointment) => {
-        // Yeni randevu oluşturma mantığı (appointmentStore.create tetiklenebilir)
-        alert('Bu özellik için yeni randevu oluşturma servisi çağrılmalı.')
+        try {
+            const start = addDays(new Date(apt.original.startTime), 7)
+            const end = addDays(new Date(apt.original.endTime), 7)
+
+            await createAppointment({
+                patientId: apt.original.patientId || undefined,
+                guestName: apt.original.patientId ? undefined : apt.original.guestName,
+                startTime: start.toISOString(),
+                endTime: end.toISOString(),
+                notes: apt.original.notes,
+                recurrence: 'none',
+                status: 'confirmed'
+            } as any)
+
+            toast.success('Randevu haftaya aynı saate tekrarlandı.')
+            setModal(null)
+            setWeekOffset(w => w + 1)
+        } catch (err) {
+            toast.error('Randevu tekrarlanırken bir hata oluştu.')
+        }
     }
 
-    // persist UI changes to backend
-    const persistTimeChange = async (id: string, day: number, hour: number, duration: number) => {
-        const date = weekDates[day]
-        const startTime = addHours(startOfDay(date), hour).toISOString()
-        const endTime = addHours(startOfDay(date), hour + duration).toISOString()
-        await updateAppointment(id, { startTime, endTime })
-    }
-
-    // DRAG & DROP
     const handleDragStart = (e: React.DragEvent, apt: UIAppointment) => {
-        dragId.current = apt.id
         setDragging(apt.id)
+        e.dataTransfer.setData('text/plain', apt.id)
         e.dataTransfer.effectAllowed = 'move'
-        e.dataTransfer.setData('appointmentId', apt.id)
     }
 
     const handleDragOver = (e: React.DragEvent, day: number, hour: number) => {
         e.preventDefault()
-        e.dataTransfer.dropEffect = 'move'
         setDragOver({ day, hour })
     }
 
     const handleDrop = async (e: React.DragEvent, day: number, hour: number) => {
         e.preventDefault()
-        e.stopPropagation()
-
-        const id = e.dataTransfer.getData('appointmentId')
-        if (!id) return
-
+        const id = e.dataTransfer.getData('text/plain')
         const apt = uiAppointments.find(a => a.id === id)
-        if (!apt) return
+        if (!apt || (apt.day === day && apt.hour === hour)) return
 
-        const conflict = uiAppointments.some(a =>
-            a.id !== id &&
-            a.day === day &&
-            a.hour < hour + apt.duration &&
-            a.hour + a.duration > hour
-        )
+        const newStart = addHours(startOfDay(weekDates[day]), hour)
+        const newEnd = addHours(newStart, apt.duration)
 
-        if (!conflict && hour + apt.duration <= 21) {
-            await persistTimeChange(id, day, hour, apt.duration)
-        }
-
-        dragId.current = null
+        await updateAppointment(id, {
+            startTime: newStart.toISOString(),
+            endTime: newEnd.toISOString()
+        })
         setDragging(null)
         setDragOver(null)
     }
 
     const handleDragEnd = () => {
-        dragId.current = null
         setDragging(null)
         setDragOver(null)
     }
 
-    // RESIZE
     const handleResizeStart = (e: React.MouseEvent, apt: UIAppointment) => {
         e.stopPropagation()
         e.preventDefault()
-        resizeId.current = apt.id
-        resizeStartY.current = e.clientY
-        resizeStartDuration.current = apt.duration
+        
+        setResizing(apt.id)
+        setResizeDelta(0)
 
-        let lastDuration = apt.duration
-
-        const onMove = (ev: MouseEvent) => {
-            if (resizeId.current === null) return
-            const diff = ev.clientY - resizeStartY.current
-            const hourDiff = Math.round(diff / CELL_HEIGHT)
-            const newDuration = Math.max(1, resizeStartDuration.current + hourDiff)
-            
-            const current = uiAppointments.find(a => a.id === resizeId.current)
-            if (!current) return
-            if (current.hour + newDuration > 21) return
-            if (hasConflict(current.day, current.hour, newDuration, current.id)) return
-            
-            lastDuration = newDuration
-            // Local state update is handled by the move visually if we had a local shadow, 
-            // but here we rely on the fact that we'll persist on mouseUp to keep it simple.
+        const handleMouseMove = (moveEvent: MouseEvent) => {
+            const deltaY = moveEvent.clientY - e.clientY
+            const deltaHours = Math.round(deltaY / CELL_HEIGHT)
+            setResizeDelta(deltaHours)
         }
 
-        const onUp = async () => {
-            if (resizeId.current && lastDuration !== resizeStartDuration.current) {
-                const current = uiAppointments.find(a => a.id === resizeId.current)
-                if(current) await persistTimeChange(current.id, current.day, current.hour, lastDuration)
+        const handleMouseUp = async (upEvent: MouseEvent) => {
+            const deltaY = upEvent.clientY - e.clientY
+            const deltaHours = Math.round(deltaY / CELL_HEIGHT)
+            const newDuration = Math.max(1, apt.duration + deltaHours)
+
+            if (newDuration !== apt.duration) {
+                const newStart = new Date(apt.original.startTime)
+                const newEnd = addHours(newStart, newDuration)
+                await updateAppointment(apt.id, {
+                    endTime: newEnd.toISOString()
+                })
             }
-            resizeId.current = null
-            window.removeEventListener('mousemove', onMove)
-            window.removeEventListener('mouseup', onUp)
+            setResizing(null)
+            setResizeDelta(0)
+            window.removeEventListener('mousemove', handleMouseMove)
+            window.removeEventListener('mouseup', handleMouseUp)
         }
 
-        window.addEventListener('mousemove', onMove)
-        window.addEventListener('mouseup', onUp)
+        window.addEventListener('mousemove', handleMouseMove)
+        window.addEventListener('mouseup', handleMouseUp)
     }
 
-    const iconBtnStyle: React.CSSProperties = {
-        background: 'var(--cb-border)', border: '1px solid #CBD5E1', borderRadius: 8,
-        width: 32, height: 32, cursor: 'pointer', display: 'flex',
-        alignItems: 'center', justifyContent: 'center',
-        fontSize: 18, color: 'var(--cb-text-muted)', fontFamily: 'inherit', lineHeight: 1,
-    }
+    const isDateToday = (d: Date) => isSameDay(d, new Date())
 
     const closeBtn = (onClick: () => void) => (
-        <button onClick={onClick} style={iconBtnStyle}>✕</button>
+        <button onClick={onClick} style={{ background: 'var(--cb-bg-subtle)', border: 'none', borderRadius: 8, width: 32, height: 32, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--cb-text-muted)' }}>✕</button>
     )
 
+    const displayIndices = view === 'week' ? [0, 1, 2, 3, 4, 5, 6] : [selectedDay]
+
     return (
-        <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', fontFamily: "'Outfit', sans-serif", background: 'var(--cb-bg)' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: 'var(--cb-bg)', fontFamily: "'Outfit', sans-serif" }}>
             <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
 
-            {/* Top Bar */}
-            <div style={{ background: 'var(--cb-bg-card)', borderBottom: '1px solid #E2E8F0', padding: '14px 28px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-                    <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: 'var(--cb-text)' }}>Takvim</h1>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <button onClick={() => setWeekOffset(w => w - 1)} style={iconBtnStyle}>‹</button>
-                        <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--cb-text)', minWidth: 180, textAlign: 'center' }}>
-                            {weekDates[0].toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })} –{' '}
-                            {weekDates[6].toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}
-                        </span>
-                        <button onClick={() => setWeekOffset(w => w + 1)} style={iconBtnStyle}>›</button>
-                        <button onClick={() => setWeekOffset(0)} style={{ ...iconBtnStyle, width: 'auto', padding: '0 12px', fontSize: 13, fontWeight: 600 }}>Bugün</button>
+            {/* Header */}
+            <div style={{ background: 'var(--cb-bg-card)', borderBottom: '1px solid #E2E8F0', padding: '16px 28px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--cb-bg-subtle)', padding: '4px', borderRadius: 10 }}>
+                        <button onClick={() => setView('week')} style={{ padding: '6px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 600, fontFamily: 'inherit', background: view === 'week' ? 'var(--cb-bg-card)' : 'transparent', color: view === 'week' ? '#6366F1' : 'var(--cb-text-muted)', boxShadow: view === 'week' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none' }}>Hafta</button>
+                        <button onClick={() => setView('day')} style={{ padding: '6px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 600, fontFamily: 'inherit', background: view === 'day' ? 'var(--cb-bg-card)' : 'transparent', color: view === 'day' ? '#6366F1' : 'var(--cb-text-muted)', boxShadow: view === 'day' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none' }}>Gün</button>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                        <button onClick={() => setWeekOffset(0)} style={{ background: 'none', border: '1px solid #E2E8F0', borderRadius: 8, padding: '6px 12px', cursor: 'pointer', fontSize: 13, fontWeight: 500, fontFamily: 'inherit', color: 'var(--cb-text)' }}>Bugün</button>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                            <button onClick={() => setWeekOffset(w => w - 1)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 18, color: 'var(--cb-text-muted)' }}>‹</button>
+                            <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--cb-text)', minWidth: 140, textAlign: 'center' }}>
+                                {view === 'week' ? `${formatDate(weekDates[0].toISOString())} – ${formatDate(weekDates[6].toISOString())}` : formatDate(weekDates[selectedDay].toISOString())}
+                            </span>
+                            <button onClick={() => setWeekOffset(w => w + 1)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 18, color: 'var(--cb-text-muted)' }}>›</button>
+                        </div>
                     </div>
                 </div>
-                <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                    <div style={{ display: 'flex', background: 'var(--cb-bg-hover)', borderRadius: 8, padding: 3, gap: 2 }}>
-                        {(['week', 'day'] as ViewType[]).map(v => (
-                            <button key={v} onClick={() => setView(v)} style={{
-                                padding: '6px 14px', borderRadius: 6, border: 'none', cursor: 'pointer',
-                                fontSize: 13, fontWeight: 500, fontFamily: 'inherit',
-                                background: view === v ? 'var(--cb-bg-card)' : 'transparent',
-                                color: view === v ? 'var(--cb-text)' : 'var(--cb-text-muted)',
-                                boxShadow: view === v ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-                            }}>{v === 'week' ? 'Hafta' : 'Gün'}</button>
-                        ))}
-                    </div>
-                    <button onClick={() => setShowAppointmentModal(true)} style={{
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <button onClick={() => { setAppointmentModalData(null); setShowAppointmentModal(true); }} style={{
                         background: 'linear-gradient(135deg, #6366F1, #8B5CF6)', color: 'var(--cb-bg-card)', border: 'none',
                         borderRadius: 8, padding: '8px 16px', cursor: 'pointer', fontSize: 13,
                         fontWeight: 600, fontFamily: 'inherit'
@@ -358,28 +320,31 @@ export default function CalendarPage() {
                                             const c = COLORS[apt.colorIdx]
                                             const statusC = STATUS_CONFIG[apt.status] || STATUS_CONFIG.pending
                                             const isDraggingThis = dragging === apt.id
+                                            const isResizingThis = resizing === apt.id
+                                            const displayDuration = isResizingThis ? Math.max(1, apt.duration + resizeDelta) : apt.duration
 
                                             return (
                                                 <div
                                                     key={apt.id}
-                                                    draggable
+                                                    draggable={!isResizingThis}
                                                     onDragStart={(e) => handleDragStart(e, apt)}
                                                     onDragEnd={handleDragEnd}
-                                                    onClick={(e) => { e.stopPropagation(); if (!isDraggingThis) { setModal(apt); setEditMode(false) } }}
+                                                    onClick={(e) => { e.stopPropagation(); if (!isDraggingThis && !isResizingThis) { setModal(apt); setEditMode(false) } }}
                                                     style={{
                                                         position: 'absolute',
                                                         top: 3, left: 3, right: 3,
-                                                        height: apt.duration * CELL_HEIGHT - 6,
+                                                        height: displayDuration * CELL_HEIGHT - 6,
                                                         background: c.bg,
                                                         borderLeft: `3px solid ${c.border}`,
                                                         borderRadius: 6,
                                                         padding: '6px 8px 12px',
                                                         opacity: isDraggingThis ? 0.3 : (apt.status === 'cancelled' ? 0.5 : 1),
-                                                        cursor: isDraggingThis ? 'grabbing' : 'grab',
-                                                        zIndex: 2,
+                                                        cursor: isDraggingThis ? 'grabbing' : (isResizingThis ? 'ns-resize' : 'grab'),
+                                                        zIndex: isResizingThis ? 10 : 2,
                                                         boxSizing: 'border-box',
-                                                        boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
+                                                        boxShadow: isResizingThis ? '0 4px 12px rgba(0,0,0,0.15)' : '0 1px 4px rgba(0,0,0,0.08)',
                                                         overflow: 'hidden',
+                                                        transition: isResizingThis ? 'none' : 'all 0.2s',
                                                     }}
                                                 >
                                                     <div style={{ fontSize: 12, fontWeight: 600, color: c.text, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -388,7 +353,7 @@ export default function CalendarPage() {
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
                                                         <div style={{ width: 6, height: 6, borderRadius: '50%', background: statusC.color, flexShrink: 0 }} />
                                                         <span style={{ fontSize: 10, color: statusC.color, fontWeight: 500 }}>
-                                                            {statusC.label} · {apt.duration}s
+                                                            {statusC.label} · {displayDuration}s
                                                         </span>
                                                     </div>
 
@@ -398,6 +363,7 @@ export default function CalendarPage() {
                                                         style={{
                                                             position: 'absolute', bottom: 0, left: 0, right: 0, height: 12,
                                                             cursor: 'ns-resize', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                                            zIndex: 10
                                                         }}
                                                     >
                                                         <div style={{ width: 24, height: 3, borderRadius: 2, background: c.border, opacity: 0.6 }} />
@@ -489,7 +455,17 @@ export default function CalendarPage() {
                 </div>
             )}
 
-            {showAppointmentModal && <AppointmentModal onClose={() => setShowAppointmentModal(false)} />}
+            {showAppointmentModal && (
+                <AppointmentModal 
+                    onClose={() => { setShowAppointmentModal(false); setAppointmentModalData(null); }} 
+                    initialDate={appointmentModalData?.date}
+                    initialTime={appointmentModalData?.time}
+                />
+            )}
         </div>
     )
+}
+
+function formatDate(d: string) {
+    return new Date(d).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })
 }

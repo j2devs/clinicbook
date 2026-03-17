@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useAuthStore } from '@/store'
-import { settingsService, type WorkingHour } from '@/services/settings.service'
+import { settingsService } from '@/services/settings.service'
 import { Save, User, Clock, CalendarOff, Link, Bell, Loader2 } from 'lucide-react'
 
 const DAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar']
@@ -47,9 +47,11 @@ function SaveButton({ onClick, saved, loading }: { onClick: () => void; saved: b
 // --- TABS ---
 
 function ProfileTab() {
-    const { user, checkAuth } = useAuthStore()
+    const { checkAuth } = useAuthStore()
     const [saved, setSaved] = useState(false)
     const [loading, setLoading] = useState(false)
+    const [uploading, setUploading] = useState(false)
+    const fileInputRef = useRef<HTMLInputElement>(null)
     const [form, setForm] = useState({
         firstName: '',
         lastName: '',
@@ -57,6 +59,7 @@ function ProfileTab() {
         phone: '',
         address: '',
         profession: '',
+        logoUrl: '',
     })
 
     useEffect(() => {
@@ -69,6 +72,7 @@ function ProfileTab() {
                 phone: data.phone || '',
                 address: data.address || '',
                 profession: data.profession || '',
+                logoUrl: data.logoUrl || '',
             })
         }
         fetch()
@@ -88,6 +92,49 @@ function ProfileTab() {
         }
     }
 
+    const handleLogoClick = () => {
+        fileInputRef.current?.click()
+    }
+
+    const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0]
+        if (!file) return
+
+        if (!file.type.startsWith('image/')) {
+            alert('Lütfen geçerli bir resim dosyası seçin.')
+            return
+        }
+
+        // 5MB Limit (Backend limitine uygun)
+        if (file.size > 5 * 1024 * 1024) {
+            alert('Logo boyutu 5MB\'dan küçük olmalıdır.')
+            return
+        }
+
+        setUploading(true)
+        try {
+            const logoUrl = await settingsService.uploadLogo(file)
+            setForm(p => ({ ...p, logoUrl }))
+            await checkAuth()
+            alert('Logo başarıyla yüklendi')
+        } catch (err: any) {
+            console.error(err)
+            const msg = err.response?.data?.message || 'Logo yüklenirken bir hata oluştu'
+            alert(msg)
+        } finally {
+            setUploading(false)
+        }
+    }
+
+    const getLogoUrl = (url?: string) => {
+        if (!url) return null
+        if (url.startsWith('http')) return url
+        const backendOrigin = (import.meta.env.VITE_API_URL || 'http://localhost:3000/api').replace('/api', '')
+        return `${backendOrigin}${url}`
+    }
+
+    const logoUrl = getLogoUrl(form.logoUrl)
+
     return (
         <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 28 }}>
@@ -100,14 +147,28 @@ function ProfileTab() {
 
             {/* Avatar */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 20, marginBottom: 32, padding: 20, background: '#F8FAFC', borderRadius: 16, border: '1px solid #E2E8F0' }}>
-                <div style={{ width: 72, height: 72, borderRadius: '50%', background: 'linear-gradient(135deg, #6366F1, #EC4899)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, fontWeight: 700, color: '#fff', flexShrink: 0 }}>
-                    {form.firstName?.[0]}{form.lastName?.[0]}
+                <div style={{ 
+                    width: 72, height: 72, borderRadius: '50%', 
+                    background: logoUrl ? '#fff' : 'linear-gradient(135deg, #6366F1, #EC4899)', 
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', 
+                    fontSize: 26, fontWeight: 700, color: '#fff', flexShrink: 0,
+                    overflow: 'hidden', border: logoUrl ? '1px solid #E2E8F0' : 'none'
+                }}>
+                    {logoUrl ? (
+                        <img src={logoUrl} alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    ) : (
+                        (form.firstName?.[0] || '') + (form.lastName?.[0] || '')
+                    )}
                 </div>
                 <div>
                     <p style={{ margin: 0, fontSize: 14, fontWeight: 600, color: '#0F172A' }}>{form.firstName} {form.lastName}</p>
                     <p style={{ margin: '2px 0 8px', fontSize: 13, color: '#64748B' }}>{form.email}</p>
-                    <button style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid #E2E8F0', background: '#fff', fontSize: 12, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit', color: '#374151' }}>
-                        Logo Yükle
+                    <input type="file" ref={fileInputRef} onChange={handleFileChange} style={{ display: 'none' }} accept="image/*" />
+                    <button 
+                        onClick={handleLogoClick}
+                        disabled={uploading}
+                        style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid #E2E8F0', background: '#fff', fontSize: 12, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit', color: '#374151' }}>
+                        {uploading ? 'Yükleniyor...' : 'Logo Yükle'}
                     </button>
                 </div>
             </div>

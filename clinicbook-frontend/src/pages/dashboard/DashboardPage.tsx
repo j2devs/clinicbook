@@ -41,7 +41,7 @@ export default function DashboardPage() {
 
         const id = setInterval(() => setNow(new Date()), 30_000)
         return () => clearInterval(id)
-    }, [])
+    }, [fetchAppointments])
 
     const timeStr = now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })
     const dateStr = now.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
@@ -127,9 +127,7 @@ export default function DashboardPage() {
                 {statCards.map((card) => {
                     const Icon = card.icon
                     return (
-                        <div key={card.label} style={{ background: 'var(--cb-bg-card)', borderRadius: 16, padding: '20px 24px', border: '1px solid var(--cb-border)', boxShadow: 'var(--cb-shadow-sm)', transition: 'transform 0.15s, box-shadow 0.15s' }}
-                            onMouseEnter={e => { (e.currentTarget as HTMLDivElement).style.transform = 'translateY(-2px)'; (e.currentTarget as HTMLDivElement).style.boxShadow = '0 8px 24px rgba(0,0,0,0.08)' }}
-                            onMouseLeave={e => { (e.currentTarget as HTMLDivElement).style.transform = 'translateY(0)'; (e.currentTarget as HTMLDivElement).style.boxShadow = '0 1px 4px rgba(0,0,0,0.04)' }}>
+                        <div key={card.label} style={{ background: 'var(--cb-bg-card)', borderRadius: 16, padding: '20px 24px', border: '1px solid var(--cb-border)', boxShadow: 'var(--cb-shadow-sm)', transition: 'transform 0.15s, box-shadow 0.15s' }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                                 <div>
                                     <p style={{ margin: 0, fontSize: 13, color: 'var(--cb-text-muted)', fontWeight: 500 }}>{card.label}</p>
@@ -169,9 +167,7 @@ export default function DashboardPage() {
                             const s = (statusConfig as any)[apt.status] || statusConfig.pending
                             const StatusIcon = s.icon
                             return (
-                                <div key={apt.id} style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '14px 24px', cursor: 'pointer', transition: 'background 0.1s', borderBottom: '1px solid var(--cb-border)' }}
-                                    onMouseEnter={e => (e.currentTarget as HTMLDivElement).style.background = 'var(--cb-bg-subtle)'}
-                                    onMouseLeave={e => (e.currentTarget as HTMLDivElement).style.background = 'transparent'}>
+                                <div key={apt.id} style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '14px 24px', cursor: 'pointer', transition: 'background 0.1s', borderBottom: '1px solid var(--cb-border)' }}>
                                     <div style={{ width: 52, flexShrink: 0 }}>
                                         <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--cb-text)' }}>{apt.time}</span>
                                     </div>
@@ -196,9 +192,7 @@ export default function DashboardPage() {
                         <h3 style={{ margin: '0 0 16px', fontSize: 15, fontWeight: 700, color: 'var(--cb-text)' }}>Hızlı İşlemler</h3>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                             {quickActions.map(action => (
-                                <button key={action.label} onClick={action.action} style={{ width: '100%', padding: '11px 16px', borderRadius: 10, border: `1px solid ${action.color}30`, background: action.bg, color: action.color, fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left', transition: 'opacity 0.15s' }}
-                                    onMouseEnter={e => (e.currentTarget as HTMLButtonElement).style.opacity = '0.75'}
-                                    onMouseLeave={e => (e.currentTarget as HTMLButtonElement).style.opacity = '1'}>
+                                <button key={action.label} onClick={action.action} style={{ width: '100%', padding: '11px 16px', borderRadius: 10, border: `1px solid ${action.color}30`, background: action.bg, color: action.color, fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left', transition: 'opacity 0.15s' }}>
                                     {action.label}
                                 </button>
                             ))}

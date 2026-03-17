@@ -13,6 +13,8 @@ interface ConflictInfo {
 interface AppointmentModalProps {
     onClose: () => void
     onSuccess?: () => void
+    initialDate?: string
+    initialTime?: string
 }
 
 export interface AppointmentFormData {
@@ -42,12 +44,17 @@ function currentHourStr() {
     return `${String(h).padStart(2, '0')}:00`
 }
 
-export default function AppointmentModal({ onClose, onSuccess }: AppointmentModalProps) {
-    const { appointments, createAppointment, isLoading: isAptLoading } = useAppointmentStore()
-    const { patients, fetchPatients, isLoading: isPatientsLoading } = usePatientStore()
+export default function AppointmentModal({ onClose, onSuccess, initialDate, initialTime }: AppointmentModalProps) {
+    const { appointments, createAppointment } = useAppointmentStore()
+    const { patients, fetchPatients } = usePatientStore()
 
     const [form, setForm] = useState<AppointmentFormData>({
-        patientId: '', guestName: '', date: todayStr(), time: currentHourStr(), duration: '45', notes: '',
+        patientId: '', 
+        guestName: '', 
+        date: initialDate || todayStr(), 
+        time: initialTime || currentHourStr(), 
+        duration: '45', 
+        notes: '',
     })
     const [conflict, setConflict] = useState<ConflictInfo | null>(null)
     const [confirming, setConfirming] = useState(false)
@@ -55,7 +62,7 @@ export default function AppointmentModal({ onClose, onSuccess }: AppointmentModa
 
     useEffect(() => {
         fetchPatients()
-    }, [])
+    }, [fetchPatients])
 
     const set = (k: keyof AppointmentFormData, v: string) => {
         setForm(p => ({ ...p, [k]: v }))
@@ -104,6 +111,7 @@ export default function AppointmentModal({ onClose, onSuccess }: AppointmentModa
                 startTime: start.toISOString(),
                 endTime: end.toISOString(),
                 notes: form.notes,
+                recurrence: 'none',
                 status: 'confirmed'
             })
 

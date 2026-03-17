@@ -10,10 +10,16 @@ export type RecurrenceType = 'none' | 'weekly' | 'biweekly'
 export interface Appointment {
     id: string
     userId: string
-    patientId: string
-    patientName: string
-    patientPhone: string
-    patientEmail?: string
+    patientId: string | null
+    patient?: {
+        id: string
+        firstName: string
+        lastName: string
+        phone: string
+    }
+    guestName?: string
+    guestPhone?: string
+    guestEmail?: string
     startTime: string
     endTime: string
     status: AppointmentStatus
@@ -23,14 +29,22 @@ export interface Appointment {
 }
 
 export interface CreateAppointmentRequest {
-    patientId: string
+    patientId?: string
+    guestName?: string
+    guestPhone?: string
+    guestEmail?: string
     startTime: string
     endTime: string
     notes?: string
     recurrence: RecurrenceType
+    status?: AppointmentStatus
 }
 
 export interface UpdateAppointmentRequest {
+    patientId?: string
+    guestName?: string
+    guestPhone?: string
+    guestEmail?: string
     startTime?: string
     endTime?: string
     notes?: string

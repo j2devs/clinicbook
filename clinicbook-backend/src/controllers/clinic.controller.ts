@@ -17,6 +17,7 @@ export async function getMyClinic(req: FastifyRequest, reply: FastifyReply) {
       slug: true,
       about: true,
       address: true,
+      logoUrl: true,
       createdAt: true,
     }
   })

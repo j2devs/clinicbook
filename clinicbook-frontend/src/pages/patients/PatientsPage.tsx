@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { usePatientStore } from '@/store'
-import { Search, Plus, Filter, MoreVertical, Phone, Mail, Calendar, Trash2, Edit2, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 
 interface UIForm {
     name: string
@@ -28,13 +28,12 @@ export default function PatientsPage() {
 
     useEffect(() => {
         fetchPatients(search)
-    }, [search])
+    }, [search, fetchPatients])
 
     const processedPatients = useMemo(() => {
         return patients.map(p => ({
             ...p,
             name: `${p.firstName} ${p.lastName || ''}`.trim(),
-            // Backend'den bu veriler gelmiyor ise default veya hesaplanmış değerler
             appointmentCount: p._count?.appointments || 0,
             lastVisit: p.appointments?.[0]?.startTime || null
         })).sort((a, b) => {
@@ -97,7 +96,7 @@ export default function PatientsPage() {
         return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length]
     }
 
-    const formatDate = (d?: string) => d ? new Date(d).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
+    const formatDate = (d?: string | null) => d ? new Date(d).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
 
     const closeBtn = (onClick: () => void) => (
         <button onClick={onClick} style={iconBtnStyle}>✕</button>
@@ -163,14 +162,6 @@ export default function PatientsPage() {
                             boxShadow: '0 1px 4px rgba(0,0,0,0.04)',
                             transition: 'transform 0.15s, box-shadow 0.15s',
                         }}
-                        onMouseEnter={e => {
-                            (e.currentTarget as HTMLDivElement).style.transform = 'translateY(-2px)'
-                                ; (e.currentTarget as HTMLDivElement).style.boxShadow = '0 8px 24px rgba(0,0,0,0.08)'
-                        }}
-                        onMouseLeave={e => {
-                            (e.currentTarget as HTMLDivElement).style.transform = 'translateY(0)'
-                                ; (e.currentTarget as HTMLDivElement).style.boxShadow = '0 1px 4px rgba(0,0,0,0.04)'
-                        }}
                     >
                         <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 14 }}>
                             <div style={{
@@ -217,7 +208,6 @@ export default function PatientsPage() {
                     <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '60px 0', color: 'var(--cb-text-faint)' }}>
                         <div style={{ fontSize: 40, marginBottom: 12 }}>🔍</div>
                         <p style={{ fontSize: 16, fontWeight: 500, margin: 0 }}>Hasta bulunamadı</p>
-                        <p style={{ fontSize: 14, margin: '4px 0 0' }}>Arama kriterlerini değiştirin</p>
                     </div>
                 )}
 
@@ -253,7 +243,6 @@ export default function PatientsPage() {
                             {closeBtn(() => { setModal(null); setEditMode(false) })}
                         </div>
 
-                        {/* Info */}
                         {!editMode && (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24 }}>
                                 {[
@@ -275,7 +264,6 @@ export default function PatientsPage() {
                             </div>
                         )}
 
-                        {/* Edit Form */}
                         {editMode && (
                             <div style={{ marginBottom: 24 }}>
                                 {[
@@ -290,8 +278,6 @@ export default function PatientsPage() {
                                             value={(editForm as any)[field.key]}
                                             onChange={e => setEditForm(prev => ({ ...prev, [field.key]: e.target.value }))}
                                             style={inputStyle}
-                                            onFocus={e => e.target.style.borderColor = '#6366F1'}
-                                            onBlur={e => e.target.style.borderColor = 'var(--cb-border)'}
                                         />
                                     </div>
                                 ))}
@@ -334,8 +320,6 @@ export default function PatientsPage() {
                                     value={(newForm as any)[field.key]}
                                     onChange={e => setNewForm(prev => ({ ...prev, [field.key]: e.target.value }))}
                                     style={inputStyle}
-                                    onFocus={e => e.target.style.borderColor = '#6366F1'}
-                                    onBlur={e => e.target.style.borderColor = 'var(--cb-border)'}
                                 />
                             </div>
                         ))}

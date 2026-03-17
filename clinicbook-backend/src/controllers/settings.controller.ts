@@ -1,11 +1,82 @@
 import { FastifyRequest, FastifyReply } from 'fastify'
 import { prisma } from '../utils/prisma'
+import path from 'path'
+import fs from 'fs'
+import { pipeline } from 'stream'
+import { promisify } from 'util'
 import type {
   UpdateProfileInput, WorkingHoursInput,
   BlockedDateInput, BookingSettingsInput,
 } from '../types/schemas'
 
+const pump = promisify(pipeline)
+
 // ─── Profil ───────────────────────────────────────────────────────────────────
+
+export async function uploadLogo(req: FastifyRequest, reply: FastifyReply) {
+  const { userId } = req.user as { userId: string }
+  req.log.info({ userId, user: req.user }, 'Upload attempt')
+  const data = await req.file()
+  
+  if (!data) {
+    req.log.error('No file in request')
+    return reply.status(400).send({ message: 'Dosya seçilmedi' })
+  }
+
+  // Sadece resim dosyalarına izin ver
+  const allowedMimetypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+  if (!allowedMimetypes.includes(data.mimetype)) {
+    req.log.error({ mimetype: data.mimetype }, 'Invalid mimetype')
+    return reply.status(400).send({ message: 'Sadece resim dosyaları (JPG, PNG, WEBP, GIF) yüklenebilir.' })
+  }
+
+  const ext = path.extname(data.filename)
+  const filename = `${userId}-${Date.now()}${ext}`
+  const uploadsDir = path.join(process.cwd(), 'uploads')
+  const saveTo = path.join(uploadsDir, filename)
+  
+  req.log.info({ filename, saveTo }, 'Preparing to save file')
+
+  try {
+    // Eski logoyu bul ve sil
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { logoUrl: true }
+    })
+
+    if (user?.logoUrl && user.logoUrl.startsWith('/uploads/')) {
+      const oldFilename = user.logoUrl.replace('/uploads/', '')
+      const oldPath = path.join(uploadsDir, oldFilename)
+      if (fs.existsSync(oldPath)) {
+        fs.unlinkSync(oldPath)
+      }
+    }
+
+    // Yeni dosyayı kaydet
+    try {
+      await pump(data.file, fs.createWriteStream(saveTo))
+    } catch (saveErr: any) {
+      req.log.error(saveErr, 'File saving error')
+      return reply.status(500).send({ message: 'Dosya sunucuya kaydedilemedi' })
+    }
+
+    // URL'i veritabanına kaydet
+    try {
+      const logoUrl = `/uploads/${filename}`
+      await prisma.user.update({
+        where: { id: userId },
+        data: { logoUrl },
+      })
+      return reply.send({ logoUrl })
+    } catch (dbErr: any) {
+      req.log.error(dbErr, 'Database update error')
+      return reply.status(500).send({ message: 'Logo URL veritabanına kaydedilemedi' })
+    }
+  } catch (err: any) {
+    req.log.error(err, 'General upload error')
+    return reply.status(500).send({ message: 'Logo yüklenirken bir hata oluştu' })
+  }
+}
 
 export async function updateProfile(
   req: FastifyRequest<{ Body: UpdateProfileInput }>,
@@ -18,7 +89,7 @@ export async function updateProfile(
     data: req.body,
     select: {
       id: true, email: true, firstName: true, lastName: true,
-      phone: true, address: true, profession: true, slug: true, about: true,
+      phone: true, address: true, profession: true, slug: true, about: true, logoUrl: true,
     },
   })
 
@@ -139,11 +210,12 @@ export async function updateNotificationSettings(
   reply: FastifyReply
 ) {
   const { userId } = req.user as { userId: string }
+  const body = req.body as any
 
   const settings = await prisma.notificationSettings.upsert({
     where: { userId },
-    update: req.body,
-    create: { userId, ...req.body },
+    update: body,
+    create: { userId, ...body },
   })
 
   return reply.send({ settings })

@@ -52,8 +52,8 @@ export async function routes(app: FastifyInstance) {
   app.get('/api/auth/me', { preHandler: [authenticate] }, auth.me)
 
   // ─── Appointments ────────────────────────────────────────────────────────────
-  app.get('/api/appointments',    { preHandler: [authenticate] }, appointments.listAppointments)
-  app.get('/api/appointments/:id',{ preHandler: [authenticate] }, appointments.getAppointment)
+  app.get('/api/appointments',    { preHandler: [authenticate] }, appointments.listAppointments as any)
+  app.get('/api/appointments/:id',{ preHandler: [authenticate] }, appointments.getAppointment as any)
 
   app.post('/api/appointments', { preHandler: [authenticate] }, async (req, reply) => {
     const parsed = CreateAppointmentSchema.safeParse(req.body)
@@ -69,7 +69,7 @@ export async function routes(app: FastifyInstance) {
     return appointments.updateAppointment(req as any, reply)
   })
 
-  app.delete('/api/appointments/:id', { preHandler: [authenticate] }, appointments.deleteAppointment)
+  app.delete('/api/appointments/:id', { preHandler: [authenticate] }, appointments.deleteAppointment as any)
 
   app.patch('/api/appointments/:id/status', { preHandler: [authenticate] }, async (req, reply) => {
     const parsed = UpdateStatusSchema.safeParse(req.body)
@@ -79,8 +79,8 @@ export async function routes(app: FastifyInstance) {
   })
 
   // ─── Patients ────────────────────────────────────────────────────────────────
-  app.get('/api/patients',    { preHandler: [authenticate] }, patients.listPatients)
-  app.get('/api/patients/:id',{ preHandler: [authenticate] }, patients.getPatient)
+  app.get('/api/patients',    { preHandler: [authenticate] }, patients.listPatients as any)
+  app.get('/api/patients/:id',{ preHandler: [authenticate] }, patients.getPatient as any)
 
   app.post('/api/patients', { preHandler: [authenticate] }, async (req, reply) => {
     const parsed = CreatePatientSchema.safeParse(req.body)
@@ -96,7 +96,7 @@ export async function routes(app: FastifyInstance) {
     return patients.updatePatient(req as any, reply)
   })
 
-  app.delete('/api/patients/:id', { preHandler: [authenticate] }, patients.deletePatient)
+  app.delete('/api/patients/:id', { preHandler: [authenticate] }, patients.deletePatient as any)
 
   // ─── Settings ────────────────────────────────────────────────────────────────
   app.put('/api/settings/profile', { preHandler: [authenticate] }, async (req, reply) => {
@@ -106,7 +106,9 @@ export async function routes(app: FastifyInstance) {
     return settings.updateProfile(req as any, reply)
   })
 
-  app.get('/api/settings/working-hours', { preHandler: [authenticate] }, settings.getWorkingHours)
+  app.post('/api/settings/upload-logo', { preHandler: [authenticate] }, settings.uploadLogo as any)
+
+  app.get('/api/settings/working-hours', { preHandler: [authenticate] }, settings.getWorkingHours as any)
   app.put('/api/settings/working-hours', { preHandler: [authenticate] }, async (req, reply) => {
     const parsed = WorkingHoursSchema.safeParse(req.body)
     if (!parsed.success) return reply.status(400).send({ message: parsed.error.flatten() })
@@ -114,16 +116,16 @@ export async function routes(app: FastifyInstance) {
     return settings.updateWorkingHours(req as any, reply)
   })
 
-  app.get('/api/settings/blocked-dates',    { preHandler: [authenticate] }, settings.listBlockedDates)
+  app.get('/api/settings/blocked-dates',    { preHandler: [authenticate] }, settings.listBlockedDates as any)
   app.post('/api/settings/blocked-dates', { preHandler: [authenticate] }, async (req, reply) => {
     const parsed = BlockedDateSchema.safeParse(req.body)
     if (!parsed.success) return reply.status(400).send({ message: parsed.error.flatten() })
     req.body = parsed.data
     return settings.createBlockedDate(req as any, reply)
   })
-  app.delete('/api/settings/blocked-dates/:id', { preHandler: [authenticate] }, settings.deleteBlockedDate)
+  app.delete('/api/settings/blocked-dates/:id', { preHandler: [authenticate] }, settings.deleteBlockedDate as any)
 
-  app.get('/api/settings/booking', { preHandler: [authenticate] }, settings.getBookingSettings)
+  app.get('/api/settings/booking', { preHandler: [authenticate] }, settings.getBookingSettings as any)
   app.put('/api/settings/booking', { preHandler: [authenticate] }, async (req, reply) => {
     const parsed = BookingSettingsSchema.safeParse(req.body)
     if (!parsed.success) return reply.status(400).send({ message: parsed.error.flatten() })
@@ -131,7 +133,7 @@ export async function routes(app: FastifyInstance) {
     return settings.updateBookingSettings(req as any, reply)
   })
 
-  app.get('/api/settings/notifications', { preHandler: [authenticate] }, settings.getNotificationSettings)
+  app.get('/api/settings/notifications', { preHandler: [authenticate] }, settings.getNotificationSettings as any)
   app.put('/api/settings/notifications', { preHandler: [authenticate] }, async (req, reply) => {
     const parsed = NotificationSettingsSchema.safeParse(req.body)
     if (!parsed.success) return reply.status(400).send({ message: parsed.error.flatten() })
@@ -140,11 +142,11 @@ export async function routes(app: FastifyInstance) {
   })
 
   // ─── Clinic & Stats (PRD 5.3) ───────────────────────────────────────────────
-  app.get('/api/clinics/me',       { preHandler: [authenticate] }, clinic.getMyClinic)
-  app.get('/api/clinics/me/stats', { preHandler: [authenticate] }, clinic.getClinicStats)
+  app.get('/api/clinics/me',       { preHandler: [authenticate] }, clinic.getMyClinic as any)
+  app.get('/api/clinics/me/stats', { preHandler: [authenticate] }, clinic.getClinicStats as any)
 
   // ─── Session Notes (PRD 5.6) ────────────────────────────────────────────────
-  app.get('/api/appointments/:id/notes', { preHandler: [authenticate] }, notes.listNotes)
+  app.get('/api/appointments/:id/notes', { preHandler: [authenticate] }, notes.listNotes as any)
   app.post('/api/appointments/:id/notes', { preHandler: [authenticate] }, async (req, reply) => {
     const parsed = CreateSessionNoteSchema.safeParse(req.body)
     if (!parsed.success) return reply.status(400).send({ message: parsed.error.flatten() })
@@ -157,7 +159,7 @@ export async function routes(app: FastifyInstance) {
     req.body = parsed.data
     return notes.updateNote(req as any, reply)
   })
-  app.delete('/api/notes/:id', { preHandler: [authenticate] }, notes.deleteNote)
+  app.delete('/api/notes/:id', { preHandler: [authenticate] }, notes.deleteNote as any)
 
   // ─── Surveys (PRD 5.7) ──────────────────────────────────────────────────────
   app.post('/api/public/surveys/:appointmentId', async (req, reply) => {
@@ -167,12 +169,13 @@ export async function routes(app: FastifyInstance) {
     return surveys.createSurveyResponse(req as any, reply)
   })
 
-  app.get('/api/surveys', { preHandler: [authenticate] }, surveys.listSurveys)
-  app.get('/api/surveys/summary', { preHandler: [authenticate] }, surveys.getSurveySummary)
+  app.get('/api/surveys', { preHandler: [authenticate] }, surveys.listSurveys as any)
+  app.get('/api/surveys/summary', { preHandler: [authenticate] }, surveys.getSurveySummary as any)
 
   // ─── Public Booking ──────────────────────────────────────────────────────────
-  app.get('/api/public/:slug/profile',      booking.getPublicProfile)
-  app.get('/api/public/:slug/availability', booking.getAvailability)
+  app.get('/api/public/:slug/profile',      booking.getPublicProfile as any)
+  app.get('/api/public/:slug/availability', booking.getAvailability as any)
+
 
   app.post('/api/public/:slug/book', async (req, reply) => {
     const parsed = PublicBookingSchema.safeParse(req.body)

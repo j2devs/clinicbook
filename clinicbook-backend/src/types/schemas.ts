@@ -76,6 +76,7 @@ export const UpdateProfileSchema = z.object({
   address: z.string().optional(),
   profession: z.enum(['physiotherapist', 'psychologist', 'dentist', 'doctor', 'dietitian', 'other']).optional(),
   about: z.string().optional(),
+  logoUrl: z.string().optional(),
 })
 
 export const WorkingHoursSchema = z.object({

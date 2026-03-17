@@ -1,39 +1,49 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
+import { bookingService } from '@/services/booking.service'
 
-const MOCK_CLINICIAN = {
-  firstName: 'Ahmet',
-  lastName: 'Kaya',
-  profession: 'Fizyoterapist',
-  address: 'Kadıköy, İstanbul',
-  slug: 'ahmet-kaya',
-  about: 'Sporcu rehabilitasyonu ve manuel terapi alanlarında uzman fizyoterapist. 10 yılı aşkın deneyim.',
-}
-
-const DAYS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz']
-
-const MOCK_AVAILABILITY: Record<string, string[]> = {
-  '2026-03-10': ['09:00', '10:00', '11:00', '14:00', '15:00'],
-  '2026-03-11': ['09:00', '10:30', '13:00', '16:00'],
-  '2026-03-12': ['11:00', '14:00', '15:30'],
-  '2026-03-13': ['09:00', '10:00', '11:00', '14:00'],
-  '2026-03-14': ['10:00', '11:00', '15:00', '16:00'],
-  '2026-03-17': ['09:00', '10:00', '14:00'],
-  '2026-03-18': ['09:00', '11:00', '13:00', '15:00'],
-  '2026-03-19': ['10:00', '11:00', '14:00', '16:00'],
-  '2026-03-20': ['09:00', '10:00', '11:00'],
-  '2026-03-21': ['10:00', '14:00', '15:00'],
-}
+const DAYS_SHORT = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz']
 
 type Step = 1 | 2 | 3 | 4
 
 export default function BookingPage() {
-  const { slug: _slug } = useParams()
+  const { slug } = useParams<{ slug: string }>()
   const [step, setStep] = useState<Step>(1)
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const [selectedTime, setSelectedTime] = useState<string | null>(null)
   const [weekOffset, setWeekOffset] = useState(0)
   const [form, setForm] = useState({ name: '', phone: '', email: '', notes: '' })
+  const [profile, setProfile] = useState<any>(null)
+  const [availability, setAvailability] = useState<Record<string, string[]>>({})
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    if (!slug) return
+    const fetchProfile = async () => {
+      try {
+        const res = await bookingService.getProfile(slug)
+        setProfile((res as any).profile)
+      } catch (err) {
+        console.error(err)
+      } finally {
+        setLoading(false)
+      }
+    }
+    fetchProfile()
+  }, [slug])
+
+  useEffect(() => {
+    if (!slug) return
+    const fetchAvailability = async () => {
+      try {
+        const res = await bookingService.getAvailability(slug, '')
+        setAvailability((res as any).availability)
+      } catch (err) {
+        console.error(err)
+      }
+    }
+    fetchAvailability()
+  }, [slug])
 
   const today = new Date()
   const startOfWeek = new Date(today)
@@ -46,10 +56,10 @@ export default function BookingPage() {
   })
 
   const formatDateKey = (d: Date) => d.toISOString().slice(0, 10)
-  const availableSlots = selectedDate ? (MOCK_AVAILABILITY[selectedDate] ?? []) : []
+  const availableSlots = selectedDate ? (availability[selectedDate] ?? []) : []
 
   const handleDateSelect = (dateKey: string) => {
-    if (!MOCK_AVAILABILITY[dateKey]) return
+    if (!availability[dateKey]) return
     setSelectedDate(dateKey)
     setSelectedTime(null)
     setStep(2)
@@ -60,9 +70,21 @@ export default function BookingPage() {
     setStep(3)
   }
 
-  const handleSubmit = () => {
-    if (!form.name.trim() || !form.phone.trim()) return
-    setStep(4)
+  const handleSubmit = async () => {
+    if (!form.name.trim() || !form.phone.trim() || !slug || !selectedDate || !selectedTime) return
+    try {
+      const startTime = `${selectedDate}T${selectedTime}:00`
+      await bookingService.book(slug, {
+        guestName: form.name,
+        guestPhone: form.phone,
+        guestEmail: form.email,
+        startTime,
+        notes: form.notes
+      })
+      setStep(4)
+    } catch (err) {
+      alert('Randevu oluşturulurken bir hata oluştu. Lütfen tekrar deneyin.')
+    }
   }
 
   const formatDisplayDate = (dateStr: string) =>
@@ -70,8 +92,19 @@ export default function BookingPage() {
         weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
       })
 
-  // BookingPage dışarıya açık bir sayfa — kendi CSS variable'larını inline olarak tanımlaması gerekiyor
-  // çünkü AppLayout dışında render ediliyor (data-theme document.documentElement'ten geliyor, o çalışır)
+  const getLogoUrl = (url?: string) => {
+    if (!url) return null
+    if (url.startsWith('http')) return url
+    const backendOrigin = (import.meta.env.VITE_API_URL || 'http://localhost:3000/api').replace('/api', '')
+    return `${backendOrigin}${url}`
+  }
+
+  if (loading) return <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', background: 'var(--cb-bg)', color: 'var(--cb-text)' }}>Yükleniyor...</div>
+  if (!profile) return <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', background: 'var(--cb-bg)', color: 'var(--cb-text)' }}>Profil bulunamadı.</div>
+
+  const logoUrl = getLogoUrl(profile.logoUrl)
+  const initials = `${profile.firstName?.[0] ?? ''}${profile.lastName?.[0] ?? ''}`
+
   const inputStyle: React.CSSProperties = {
     width: '100%', padding: '12px 16px', borderRadius: 10,
     border: '1px solid var(--cb-border)', fontSize: 14, outline: 'none',
@@ -104,20 +137,26 @@ export default function BookingPage() {
           {/* Clinician Card */}
           <div style={{ ...card, marginBottom: 24 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-              <div style={{ width: 72, height: 72, borderRadius: '50%', background: 'linear-gradient(135deg, var(--cb-primary), var(--cb-primary-end))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, fontWeight: 700, color: '#fff', flexShrink: 0 }}>
-                {MOCK_CLINICIAN.firstName[0]}{MOCK_CLINICIAN.lastName[0]}
+              <div style={{ 
+                  width: 72, height: 72, borderRadius: '50%', 
+                  background: logoUrl ? `url(${logoUrl})` : 'linear-gradient(135deg, var(--cb-primary), var(--cb-primary-end))', 
+                  backgroundSize: 'cover', backgroundPosition: 'center',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, fontWeight: 700, color: '#fff', flexShrink: 0,
+                  overflow: 'hidden'
+              }}>
+                {!logoUrl && initials}
               </div>
               <div>
                 <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: 'var(--cb-text)' }}>
-                  {MOCK_CLINICIAN.firstName} {MOCK_CLINICIAN.lastName}
+                  {profile.firstName} {profile.lastName}
                 </h1>
-                <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--cb-primary)', fontWeight: 600 }}>{MOCK_CLINICIAN.profession}</p>
-                <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--cb-text-faint)' }}>📍 {MOCK_CLINICIAN.address}</p>
+                <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--cb-primary)', fontWeight: 600 }}>{profile.profession}</p>
+                <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--cb-text-faint)' }}>📍 {profile.address}</p>
               </div>
             </div>
-            {MOCK_CLINICIAN.about && (
+            {profile.about && (
                 <p style={{ margin: '16px 0 0', fontSize: 14, color: 'var(--cb-text-muted)', lineHeight: 1.6, paddingTop: 16, borderTop: '1px solid var(--cb-border)' }}>
-                  {MOCK_CLINICIAN.about}
+                  {profile.about}
                 </p>
             )}
           </div>
@@ -171,7 +210,7 @@ export default function BookingPage() {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 8 }}>
                   {weekDates.map((date, i) => {
                     const key = formatDateKey(date)
-                    const hasSlots = !!MOCK_AVAILABILITY[key]
+                    const hasSlots = !!availability[key]
                     const isSelected = selectedDate === key
                     const isPast = date < today && formatDateKey(date) !== formatDateKey(today)
                     return (
@@ -185,7 +224,7 @@ export default function BookingPage() {
                           opacity: isPast ? 0.4 : 1, transition: 'all 0.15s',
                         }}>
                           <div style={{ fontSize: 11, fontWeight: 600, color: isSelected ? 'rgba(255,255,255,0.8)' : 'var(--cb-text-faint)', textTransform: 'uppercase', marginBottom: 6 }}>
-                            {DAYS[i]}
+                            {DAYS_SHORT[i]}
                           </div>
                           <div style={{ fontSize: 18, fontWeight: 700, color: isSelected ? '#fff' : isPast ? 'var(--cb-border)' : 'var(--cb-text)' }}>
                             {date.getDate()}
@@ -261,7 +300,7 @@ export default function BookingPage() {
                       <div key={field.key}>
                         <label style={{ display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--cb-text-muted)', marginBottom: 6 }}>{field.label}</label>
                         <input type={field.type} placeholder={field.placeholder}
-                               value={form[field.key as keyof typeof form]}
+                               value={(form as any)[field.key]}
                                onChange={e => setForm(prev => ({ ...prev, [field.key]: e.target.value }))}
                                style={inputStyle}
                                onFocus={e => e.target.style.borderColor = 'var(--cb-border-focus)'}
@@ -302,7 +341,7 @@ export default function BookingPage() {
 
                 <div style={{ background: 'var(--cb-bg-subtle)', borderRadius: 16, padding: 24, marginBottom: 28, textAlign: 'left', border: '1px solid var(--cb-border)' }}>
                   {[
-                    { icon: '👨‍⚕️', label: 'Uzman',   value: `${MOCK_CLINICIAN.firstName} ${MOCK_CLINICIAN.lastName}` },
+                    { icon: '👨‍⚕️', label: 'Uzman',   value: `${profile.firstName} ${profile.lastName}` },
                     { icon: '📅',    label: 'Tarih',   value: selectedDate ? formatDisplayDate(selectedDate) : '' },
                     { icon: '🕐',    label: 'Saat',    value: selectedTime ?? '' },
                     { icon: '👤',    label: 'Hasta',   value: form.name },

@@ -39,6 +39,15 @@ export default function AppLayout() {
     const initials = `${user?.firstName?.[0] ?? ''}${user?.lastName?.[0] ?? ''}`
     const professionLabel = PROFESSION_LABELS[user?.profession ?? ''] ?? user?.profession ?? ''
 
+    const getLogoUrl = (url?: string) => {
+        if (!url) return null
+        if (url.startsWith('http')) return url
+        const backendOrigin = (import.meta.env.VITE_API_URL || 'http://localhost:3000/api').replace('/api', '')
+        return `${backendOrigin}${url}`
+    }
+
+    const logoUrl = getLogoUrl(user?.logoUrl)
+
     return (
         <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--cb-bg)' }}>
 
@@ -122,10 +131,15 @@ export default function AppLayout() {
                     >
                         <div style={{
                             width: 32, height: 32, borderRadius: '50%',
-                            background: 'linear-gradient(135deg, #6366F1, #EC4899)',
+                            background: logoUrl ? '#fff' : 'linear-gradient(135deg, #6366F1, #EC4899)',
                             display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                            overflow: 'hidden', border: logoUrl ? '1px solid var(--cb-sidebar-border)' : 'none'
                         }}>
-                            <span style={{ color: '#fff', fontSize: 12, fontWeight: 600 }}>{initials}</span>
+                            {logoUrl ? (
+                                <img src={logoUrl} alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                            ) : (
+                                <span style={{ color: '#fff', fontSize: 12, fontWeight: 600 }}>{initials}</span>
+                            )}
                         </div>
                         <div style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
                             <div style={{ color: 'var(--cb-sidebar-text-active)', fontSize: 13, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

@@ -15,11 +15,10 @@ export const bookingService = {
     },
 
     book: async (slug: string, data: {
-        name: string
-        phone: string
-        email?: string
-        date: string
-        time: string
+        guestName: string
+        guestPhone: string
+        guestEmail?: string
+        startTime: string
         notes?: string
     }): Promise<void> => {
         await publicApi.post(`/public/${slug}/book`, data)
