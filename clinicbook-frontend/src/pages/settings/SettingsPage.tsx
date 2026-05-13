@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react'
 import { useAuthStore } from '@/store'
 import { settingsService } from '@/services/settings.service'
 import { Save, User, Clock, CalendarOff, Link, Bell, Loader2 } from 'lucide-react'
+import toast from 'react-hot-toast'
+import { getErrorMessage } from '@/utils/error'
 
 const DAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar']
 
@@ -86,7 +88,7 @@ function ProfileTab() {
             setSaved(true)
             setTimeout(() => setSaved(false), 2000)
         } catch (err) {
-            alert('Hata oluştu')
+            toast.error(getErrorMessage(err))
         } finally {
             setLoading(false)
         }
@@ -101,13 +103,12 @@ function ProfileTab() {
         if (!file) return
 
         if (!file.type.startsWith('image/')) {
-            alert('Lütfen geçerli bir resim dosyası seçin.')
+            toast.error('Lütfen geçerli bir resim dosyası seçin.')
             return
         }
 
-        // 5MB Limit (Backend limitine uygun)
         if (file.size > 5 * 1024 * 1024) {
-            alert('Logo boyutu 5MB\'dan küçük olmalıdır.')
+            toast.error('Logo boyutu 5MB\'dan küçük olmalıdır.')
             return
         }
 
@@ -116,11 +117,9 @@ function ProfileTab() {
             const logoUrl = await settingsService.uploadLogo(file)
             setForm(p => ({ ...p, logoUrl }))
             await checkAuth()
-            alert('Logo başarıyla yüklendi')
-        } catch (err: any) {
-            console.error(err)
-            const msg = err.response?.data?.message || 'Logo yüklenirken bir hata oluştu'
-            alert(msg)
+            toast.success('Logo başarıyla yüklendi')
+        } catch (err) {
+            toast.error(getErrorMessage(err))
         } finally {
             setUploading(false)
         }
@@ -254,7 +253,7 @@ function WorkingHoursTab() {
             setSaved(true)
             setTimeout(() => setSaved(false), 2000)
         } catch (err) {
-            alert('Hata oluştu')
+            toast.error(getErrorMessage(err))
         } finally {
             setLoading(false)
         }
@@ -365,16 +364,21 @@ function BlockedDatesTab() {
             setNewReason('')
             await fetch()
         } catch (err) {
-            alert('Hata oluştu')
+            toast.error(getErrorMessage(err))
         } finally {
             setLoading(false)
         }
     }
 
     const removeBlocked = async (id: string) => {
-        if(!confirm('Emin misiniz?')) return
-        await settingsService.deleteBlockedDate(id)
-        await fetch()
+        if (!window.confirm('Bu tarihi kaldırmak istediğinize emin misiniz?')) return
+        try {
+            await settingsService.deleteBlockedDate(id)
+            toast.success('Tarih engeli kaldırıldı')
+            await fetch()
+        } catch (err) {
+            toast.error(getErrorMessage(err))
+        }
     }
 
     const formatDate = (d: string) => new Date(d).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' })
@@ -455,7 +459,7 @@ function BookingTab() {
             setSaved(true)
             setTimeout(() => setSaved(false), 2000)
         } catch (err) {
-            alert('Hata oluştu')
+            toast.error(getErrorMessage(err))
         } finally {
             setLoading(false)
         }
@@ -478,7 +482,7 @@ function BookingTab() {
                     <div style={{ flex: 1, padding: '10px 16px', borderRadius: 8, background: '#fff', border: '1px solid #C7D2FE', fontSize: 14, color: '#0F172A', fontFamily: 'monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {bookingUrl}
                     </div>
-                    <button onClick={() => navigator.clipboard.writeText(bookingUrl).then(() => alert('Kopyalandı!'))}
+                    <button onClick={() => navigator.clipboard.writeText(bookingUrl).then(() => toast.success('Link kopyalandı'))}
                             style={{ padding: '10px 16px', borderRadius: 8, border: 'none', background: '#6366F1', color: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 600, fontFamily: 'inherit', flexShrink: 0 }}>
                         Kopyala
                     </button>
@@ -523,7 +527,7 @@ function NotificationsTab() {
             setSaved(true)
             setTimeout(() => setSaved(false), 2000)
         } catch (err) {
-            alert('Hata oluştu')
+            toast.error(getErrorMessage(err))
         } finally {
             setLoading(false)
         }

@@ -11,6 +11,7 @@ import * as clinic from '../controllers/clinic.controller'
 import * as webhooks from '../controllers/webhook.controller'
 import {
   RegisterSchema, LoginSchema, RefreshSchema,
+  ForgotPasswordSchema, ResetPasswordSchema,
   CreateAppointmentSchema, UpdateAppointmentSchema, UpdateStatusSchema,
   CreatePatientSchema, UpdatePatientSchema,
   UpdateProfileSchema, WorkingHoursSchema, BlockedDateSchema,
@@ -18,33 +19,46 @@ import {
   SurveyResponseSchema, CreateSessionNoteSchema, UpdateSessionNoteSchema,
 } from '../types/schemas'
 
-function zodToJsonSchema(schema: any) {
-  // Fastify'a Zod şemalarını tanıtmak için wrapper
-  return { schema }
-}
+// Auth route'ları için sıkı rate limit (per-route override)
+const AUTH_RATE_LIMIT = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }
+const FORGOT_RATE_LIMIT = { config: { rateLimit: { max: 3, timeWindow: '15 minutes' } } }
 
 export async function routes(app: FastifyInstance) {
 
   // ─── Auth ────────────────────────────────────────────────────────────────────
-  app.post('/api/auth/register', async (req, reply) => {
+  app.post('/api/auth/register', AUTH_RATE_LIMIT, async (req, reply) => {
     const parsed = RegisterSchema.safeParse(req.body)
     if (!parsed.success) return reply.status(400).send({ message: parsed.error.flatten() })
     req.body = parsed.data
     return auth.register(req as any, reply)
   })
 
-  app.post('/api/auth/login', async (req, reply) => {
+  app.post('/api/auth/login', AUTH_RATE_LIMIT, async (req, reply) => {
     const parsed = LoginSchema.safeParse(req.body)
     if (!parsed.success) return reply.status(400).send({ message: parsed.error.flatten() })
     req.body = parsed.data
     return auth.login(req as any, reply)
   })
 
-  app.post('/api/auth/refresh', async (req, reply) => {
+  app.post('/api/auth/refresh', AUTH_RATE_LIMIT, async (req, reply) => {
     const parsed = RefreshSchema.safeParse(req.body)
     if (!parsed.success) return reply.status(400).send({ message: parsed.error.flatten() })
     req.body = parsed.data
     return auth.refresh(req as any, reply)
+  })
+
+  app.post('/api/auth/forgot-password', FORGOT_RATE_LIMIT, async (req, reply) => {
+    const parsed = ForgotPasswordSchema.safeParse(req.body)
+    if (!parsed.success) return reply.status(400).send({ message: parsed.error.flatten() })
+    req.body = parsed.data
+    return auth.forgotPassword(req as any, reply)
+  })
+
+  app.post('/api/auth/reset-password', FORGOT_RATE_LIMIT, async (req, reply) => {
+    const parsed = ResetPasswordSchema.safeParse(req.body)
+    if (!parsed.success) return reply.status(400).send({ message: parsed.error.flatten() })
+    req.body = parsed.data
+    return auth.resetPassword(req as any, reply)
   })
 
   app.post('/api/auth/logout', auth.logout)

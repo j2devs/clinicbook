@@ -19,6 +19,14 @@ export async function listPatients(req: FastifyRequest<{
         ],
       } : {}),
     },
+    include: {
+      _count: { select: { appointments: true } },
+      appointments: {
+        orderBy: { startTime: 'desc' },
+        take: 1,
+        select: { startTime: true, status: true },
+      },
+    },
     orderBy: { createdAt: 'desc' },
   })
 

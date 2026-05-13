@@ -1,17 +1,21 @@
-export type Profession = 'physiotherapist' | 'dentist' | 'psychologist' | 'other'
-
-export type UserRole = 'clinician' | 'admin'
+export type Profession =
+    | 'physiotherapist'
+    | 'psychologist'
+    | 'dentist'
+    | 'doctor'
+    | 'dietitian'
+    | 'other'
 
 export interface User {
     id: string
     email: string
     firstName: string
     lastName: string
-    role: UserRole
     profession: Profession
     slug: string
     phone?: string
     address?: string
+    about?: string
     logoUrl?: string
     createdAt: string
 }
@@ -31,5 +35,6 @@ export interface RegisterRequest {
 
 export interface AuthResponse {
     accessToken: string
+    refreshToken: string
     user: User
 }

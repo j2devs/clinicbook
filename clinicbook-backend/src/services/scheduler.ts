@@ -1,6 +1,7 @@
 import cron from 'node-cron'
+import crypto from 'crypto'
 import { prisma } from '../utils/prisma'
-import { addHours, subMinutes, startOfMinute, endOfMinute } from 'date-fns'
+import { addHours } from 'date-fns'
 import { triggerActivepieces } from './activepieces'
 
 export function initScheduler() {
@@ -119,17 +120,19 @@ export function initScheduler() {
       const phone = apt.patient?.phone || apt.guestPhone
 
       if (phone) {
+        const surveyToken = crypto.randomBytes(24).toString('hex')
+
+        await prisma.appointment.update({
+          where: { id: apt.id },
+          data: { surveySent: true, surveyToken },
+        })
+
         await triggerActivepieces('survey_invite', {
           appointmentId: apt.id,
           patientName: name,
           patientPhone: phone,
           clinicName: `${apt.user.firstName} ${apt.user.lastName}`,
-          surveyLink: `${process.env.FRONTEND_URL}/survey/${apt.id}`,
-        })
-
-        await prisma.appointment.update({
-          where: { id: apt.id },
-          data: { surveySent: true },
+          surveyLink: `${process.env.FRONTEND_URL}/survey/${apt.id}?token=${surveyToken}`,
         })
       }
     }

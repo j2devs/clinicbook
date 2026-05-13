@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import AppointmentModal from '@/components/shared/AppointmentModal'
 import { useAppointmentStore } from '@/store'
-import { startOfWeek, addDays, isSameDay, addHours, differenceInHours, startOfDay } from 'date-fns'
+import { startOfWeek, addDays, isSameDay, differenceInMinutes, startOfDay, addMinutes } from 'date-fns'
 import toast from 'react-hot-toast'
 
 type ViewType = 'week' | 'day'
@@ -13,8 +13,9 @@ interface UIAppointment {
     phone?: string
     notes?: string
     day: number
-    hour: number
-    duration: number
+    hour: number       // başlangıç saati (slot için)
+    minuteOffset: number // saat içinde kaç dakika sonra başlıyor
+    durationMin: number  // dakika cinsi süre
     status: Status
     colorIdx: number
     original: any
@@ -68,8 +69,11 @@ export default function CalendarPage() {
     const uiAppointments = useMemo(() => {
         return appointments.map(apt => {
             const aptDate = new Date(apt.startTime)
+            const aptEnd = new Date(apt.endTime)
             const dayIdx = weekDates.findIndex(d => isSameDay(d, aptDate))
             if (dayIdx === -1) return null
+
+            const durationMin = Math.max(15, differenceInMinutes(aptEnd, aptDate))
 
             return {
                 id: apt.id,
@@ -78,7 +82,8 @@ export default function CalendarPage() {
                 notes: apt.notes,
                 day: dayIdx,
                 hour: aptDate.getHours(),
-                duration: differenceInHours(new Date(apt.endTime), aptDate) || 1,
+                minuteOffset: aptDate.getMinutes(),
+                durationMin,
                 status: apt.status as Status,
                 colorIdx: Math.abs(apt.id.split('').reduce((a, b) => a + b.charCodeAt(0), 0)) % COLORS.length,
                 original: apt
@@ -86,12 +91,20 @@ export default function CalendarPage() {
         }).filter(Boolean) as UIAppointment[]
     }, [appointments, weekDates])
 
+    const cellMinutes = (hour: number) => hour * 60
+    const aptStartMin = (a: UIAppointment) => a.hour * 60 + a.minuteOffset
+    const isOccupied = (day: number, hour: number) =>
+        uiAppointments.some(a =>
+            a.day === day &&
+            aptStartMin(a) <= cellMinutes(hour) &&
+            aptStartMin(a) + a.durationMin > cellMinutes(hour)
+        )
+
     const handleCellClick = (day: number, hour: number) => {
         if (dragging) return
-        const app = uiAppointments.find(a => a.day === day && a.hour === hour)
-        if (app) { setModal(app); setEditMode(false); return }
-        const occupied = uiAppointments.some(a => a.day === day && a.hour <= hour && a.hour + a.duration > hour)
-        if (!occupied) {
+        const startingHere = uiAppointments.find(a => a.day === day && a.hour === hour)
+        if (startingHere) { setModal(startingHere); setEditMode(false); return }
+        if (!isOccupied(day, hour)) {
             const date = weekDates[day].toISOString().slice(0, 10)
             const time = `${String(hour).padStart(2, '0')}:00`
             setAppointmentModalData({ date, time })
@@ -156,10 +169,11 @@ export default function CalendarPage() {
         e.preventDefault()
         const id = e.dataTransfer.getData('text/plain')
         const apt = uiAppointments.find(a => a.id === id)
-        if (!apt || (apt.day === day && apt.hour === hour)) return
+        if (!apt || (apt.day === day && apt.hour === hour && apt.minuteOffset === 0)) return
 
-        const newStart = addHours(startOfDay(weekDates[day]), hour)
-        const newEnd = addHours(newStart, apt.duration)
+        // Saat slotuna sürükle, dakika başlangıcını koru
+        const newStart = addMinutes(startOfDay(weekDates[day]), hour * 60 + apt.minuteOffset)
+        const newEnd = addMinutes(newStart, apt.durationMin)
 
         await updateAppointment(id, {
             startTime: newStart.toISOString(),
@@ -177,24 +191,26 @@ export default function CalendarPage() {
     const handleResizeStart = (e: React.MouseEvent, apt: UIAppointment) => {
         e.stopPropagation()
         e.preventDefault()
-        
+
         setResizing(apt.id)
         setResizeDelta(0)
 
+        const SNAP_MIN = 15 // 15 dakika snap
+
         const handleMouseMove = (moveEvent: MouseEvent) => {
             const deltaY = moveEvent.clientY - e.clientY
-            const deltaHours = Math.round(deltaY / CELL_HEIGHT)
-            setResizeDelta(deltaHours)
+            const deltaMin = Math.round((deltaY / CELL_HEIGHT) * 60 / SNAP_MIN) * SNAP_MIN
+            setResizeDelta(deltaMin)
         }
 
         const handleMouseUp = async (upEvent: MouseEvent) => {
             const deltaY = upEvent.clientY - e.clientY
-            const deltaHours = Math.round(deltaY / CELL_HEIGHT)
-            const newDuration = Math.max(1, apt.duration + deltaHours)
+            const deltaMin = Math.round((deltaY / CELL_HEIGHT) * 60 / SNAP_MIN) * SNAP_MIN
+            const newDuration = Math.max(15, apt.durationMin + deltaMin)
 
-            if (newDuration !== apt.duration) {
+            if (newDuration !== apt.durationMin) {
                 const newStart = new Date(apt.original.startTime)
-                const newEnd = addHours(newStart, newDuration)
+                const newEnd = addMinutes(newStart, newDuration)
                 await updateAppointment(apt.id, {
                     endTime: newEnd.toISOString()
                 })
@@ -289,7 +305,11 @@ export default function CalendarPage() {
                                 const startingApps = uiAppointments.filter(a => a.day === di && a.hour === hour)
                                 const isHov = hoveredCell?.day === di && hoveredCell?.hour === hour
                                 const isDragTarget = dragOver?.day === di && dragOver?.hour === hour
-                                const occupied = uiAppointments.some(a => a.day === di && a.hour < hour && a.hour + a.duration > hour)
+                                const occupied = uiAppointments.some(a =>
+                                    a.day === di &&
+                                    aptStartMin(a) < cellMinutes(hour) &&
+                                    aptStartMin(a) + a.durationMin > cellMinutes(hour)
+                                )
 
                                 return (
                                     <div key={di}
@@ -321,7 +341,12 @@ export default function CalendarPage() {
                                             const statusC = STATUS_CONFIG[apt.status] || STATUS_CONFIG.pending
                                             const isDraggingThis = dragging === apt.id
                                             const isResizingThis = resizing === apt.id
-                                            const displayDuration = isResizingThis ? Math.max(1, apt.duration + resizeDelta) : apt.duration
+                                            const displayDurationMin = isResizingThis ? Math.max(15, apt.durationMin + resizeDelta) : apt.durationMin
+                                            const topOffset = (apt.minuteOffset / 60) * CELL_HEIGHT
+                                            const blockHeight = (displayDurationMin / 60) * CELL_HEIGHT - 6
+                                            const durationLabel = displayDurationMin >= 60
+                                                ? `${Math.floor(displayDurationMin / 60)}s ${displayDurationMin % 60 ? `${displayDurationMin % 60}dk` : ''}`.trim()
+                                                : `${displayDurationMin}dk`
 
                                             return (
                                                 <div
@@ -332,8 +357,8 @@ export default function CalendarPage() {
                                                     onClick={(e) => { e.stopPropagation(); if (!isDraggingThis && !isResizingThis) { setModal(apt); setEditMode(false) } }}
                                                     style={{
                                                         position: 'absolute',
-                                                        top: 3, left: 3, right: 3,
-                                                        height: displayDuration * CELL_HEIGHT - 6,
+                                                        top: 3 + topOffset, left: 3, right: 3,
+                                                        height: blockHeight,
                                                         background: c.bg,
                                                         borderLeft: `3px solid ${c.border}`,
                                                         borderRadius: 6,
@@ -353,7 +378,7 @@ export default function CalendarPage() {
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
                                                         <div style={{ width: 6, height: 6, borderRadius: '50%', background: statusC.color, flexShrink: 0 }} />
                                                         <span style={{ fontSize: 10, color: statusC.color, fontWeight: 500 }}>
-                                                            {statusC.label} · {displayDuration}s
+                                                            {statusC.label} · {durationLabel}
                                                         </span>
                                                     </div>
 
@@ -394,7 +419,12 @@ export default function CalendarPage() {
                             <div>
                                 <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--cb-text)' }}>{modal.patient}</h3>
                                 <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--cb-text-muted)' }}>
-                                    {DAYS[modal.day]}, {String(modal.hour).padStart(2, '0')}:00 – {String(modal.hour + modal.duration).padStart(2, '0')}:00
+                                    {(() => {
+                                        const startMin = modal.hour * 60 + modal.minuteOffset
+                                        const endMin = startMin + modal.durationMin
+                                        const fmt = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+                                        return `${DAYS[modal.day]}, ${fmt(startMin)} – ${fmt(endMin)}`
+                                    })()}
                                 </p>
                                 {modal.phone && <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--cb-text-muted)' }}>📞 {modal.phone}</p>}
                                 {modal.notes && <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--cb-text-muted)' }}>📝 {modal.notes}</p>}

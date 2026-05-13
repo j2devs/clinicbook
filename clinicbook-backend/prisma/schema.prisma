@@ -26,13 +26,14 @@ model User {
   updatedAt DateTime @updatedAt
 
   // İlişkiler
-  patients        Patient[]
-  appointments    Appointment[]
-  workingHours    WorkingHours[]
-  blockedDates    BlockedDate[]
-  refreshTokens   RefreshToken[]
-  bookingSettings BookingSettings?
-  notifications   NotificationSettings?
+  patients            Patient[]
+  appointments        Appointment[]
+  workingHours        WorkingHours[]
+  blockedDates        BlockedDate[]
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  bookingSettings     BookingSettings?
+  notifications       NotificationSettings?
 
   @@index([email])
   @@index([slug])
@@ -55,6 +56,21 @@ model RefreshToken {
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([token])
+}
+
+// ─── Şifre Sıfırlama Token'ı ──────────────────────────────────────────────────
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
   createdAt DateTime @default(now())
 
   @@index([userId])
@@ -108,6 +124,7 @@ model Appointment {
   sms24hSent  Boolean @default(false)
   sms2hSent   Boolean @default(false)
   surveySent  Boolean @default(false)
+  surveyToken String? @unique // Tek kullanımlık anket linki için
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

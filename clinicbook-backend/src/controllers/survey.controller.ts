@@ -1,14 +1,24 @@
 import { FastifyRequest, FastifyReply } from 'fastify'
+import crypto from 'crypto'
 import { prisma } from '../utils/prisma'
 import { triggerActivepieces } from '../services/activepieces'
 import type { SurveyResponseInput } from '../types/schemas'
 
 export async function createSurveyResponse(
-  req: FastifyRequest<{ Params: { appointmentId: string }; Body: SurveyResponseInput }>,
+  req: FastifyRequest<{
+    Params: { appointmentId: string }
+    Querystring: { token?: string }
+    Body: SurveyResponseInput
+  }>,
   reply: FastifyReply
 ) {
   const { appointmentId } = req.params
+  const { token } = req.query
   const { score, feedback } = req.body
+
+  if (!token) {
+    return reply.status(401).send({ message: 'Anket linki geçersiz' })
+  }
 
   const appointment = await prisma.appointment.findUnique({
     where: { id: appointmentId },
@@ -17,6 +27,17 @@ export async function createSurveyResponse(
 
   if (!appointment) {
     return reply.status(404).send({ message: 'Randevu bulunamadı' })
+  }
+
+  // Token doğrulama — timing-safe karşılaştırma
+  if (!appointment.surveyToken) {
+    return reply.status(401).send({ message: 'Anket linki geçersiz' })
+  }
+
+  const a = Buffer.from(token)
+  const b = Buffer.from(appointment.surveyToken)
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return reply.status(401).send({ message: 'Anket linki geçersiz' })
   }
 
   // Randevu zaten bir ankete sahip mi?

@@ -69,8 +69,14 @@ export async function createAppointment(
     return reply.status(409).send({ message: 'Bu saatte başka bir randevu mevcut', code: 'CONFLICT' })
   }
 
+  // Boş string'leri null'a çevir
+  const data = {
+    ...rest,
+    guestEmail: rest.guestEmail || null,
+  }
+
   const appointment = await prisma.appointment.create({
-    data: { userId, startTime: start, endTime: end, ...rest },
+    data: { userId, startTime: start, endTime: end, ...data },
     include: {
       patient: { select: { id: true, firstName: true, lastName: true, phone: true } },
       user: { select: { firstName: true, lastName: true } }

@@ -1,95 +1,108 @@
-✚ ClinicBook - Klinik Otomasyon Sistemi (v3.1)
+# ✚ ClinicBook — Klinik Otomasyon Sistemi (v3.1)
 
+ClinicBook, klinisyenlerin (doktorlar, fizyoterapistler, psikologlar vb.) randevularını, hastalarını ve klinik performanslarını yönetebilecekleri, Activepieces tabanlı otomasyon desteğine sahip modern bir yönetim panelidir.
 
-ClinicBook, klinisyenlerin (doktorlar, fizyoterapistler, psikologlar vb.) randevularını, hastalarını ve klinik
-performanslarını yönetebilecekleri, Activepieces tabanlı otomasyon desteğine sahip modern bir yönetim panelidir.
+## 🚀 Teknoloji Stack'i
 
-🚀 Teknoloji Stack'i
+**Backend** — Fastify 5 · Prisma 5 · PostgreSQL · JWT (access + refresh rotation) · node-cron · Zod
+**Frontend** — React 19 (Vite) · Zustand · React Router 7 · Recharts · date-fns · Lucide · react-hot-toast
 
+---
 
-Backend
-- Framework: Fastify (Node.js)
-- ORM: Prisma
-- Veritabanı: PostgreSQL
-- Auth: JWT (Jose kütüphanesi)
-- Otomasyon: Node-cron (Hatırlatmalar) & Activepieces Webhook entegrasyonu
+## 🛠 Kurulum
 
+### 0. Gerekenler
+- Node.js ≥ 20
+- PostgreSQL ≥ 14 (lokal veya Docker)
 
-Frontend
-- Framework: React 19 (Vite)
-- State Management: Zustand
-- Styling: Vanilla CSS (Custom Properties / Theme system)
-- Charts: Recharts
-- Icons: Lucide React
-- Tarih İşlemleri: date-fns
+### 1. Backend
+```bash
+cd clinicbook-backend
+cp .env.example .env
+# .env içindeki DATABASE_URL ve JWT secret'larını doldur
+npm install
+npx prisma generate
+npx prisma migrate dev --name init   # ilk kurulum
+npm run db:seed                       # demo kullanıcı (opsiyonel)
+npm run dev
+```
+Backend `http://localhost:3000` üzerinde çalışır.
 
-  ---
+### 2. Frontend
+```bash
+cd clinicbook-frontend
+cp .env.example .env
+npm install
+npm run dev
+```
+Frontend `http://localhost:5173` üzerinde çalışır.
 
-🛠 Kurulum ve Başlangıç
+### 3. Demo Giriş (seed sonrası)
+- **E-posta:** `demo@clinicbook.com`
+- **Şifre:** `password123`
+- **Booking URL:** `http://localhost:5173/booking/ahmet-kaya`
 
+---
 
-1. Depoyu Klonlayın ve Bağımlılıkları Yükleyin
-   Hem clinicbook-backend hem de clinicbook-frontend klasörlerinde terminali açıp şu komutu çalıştırın:
-   1 npm install
+## 📂 Proje Yapısı
 
+### Backend (`/src`)
+- **controllers/** — Auth, Appointment, Patient, Booking, SessionNote, Survey, Clinic, Settings, Webhook
+- **routes/** — Tek dosya, manuel Zod parse → controller
+- **middleware/auth.ts** — JWT verify
+- **services/**
+  - `scheduler.ts` — 24h/2h hatırlatma + 30dk anket tetikleyici cron'ları
+  - `activepieces.ts` — Otomasyon flow webhook gönderici
+- **prisma/schema.prisma** — User, RefreshToken, PasswordResetToken, Patient, Appointment, SessionNote, Survey, WorkingHours, BlockedDate, BookingSettings, NotificationSettings
 
-2. Veritabanı ve Ortam Değişkenleri
-   clinicbook-backend klasörü içerisinde bir .env dosyası oluşturun (örnek .env.example dosyasını inceleyin). En kritik
-   değişkenler:
-- DATABASE_URL: PostgreSQL bağlantı adresiniz.
-- JWT_ACCESS_SECRET: Rastgele uzun bir karakter dizisi.
+### Frontend (`/src`)
+- **pages/** — `auth/` (login, register, forgot, **reset**), `dashboard/`, `calendar/`, `patients/`, `analytics/`, `settings/`, `booking/`
+- **store/** — Zustand (auth, appointment, patient, theme)
+- **services/** — `api.ts` (interceptor + **otomatik refresh**), domain servisler
+- **styles/theme.css** — CSS değişkenleri ile light/dark tema
 
+---
 
-3. Veritabanı Şemasını Hazırlayın
-   Backend klasöründe şu komutu çalıştırarak tabloları oluşturun ve Prisma Client'ı generate edin:
-   1 npx prisma db push
+## 🔑 İş Akışları
 
-5. Hata Yönetimi
-   Sistem genelinde hatalar standartlaştırılmıştır. Backend'den gelen tüm hatalar `{ message: '...' }` formatındadır.
-   Frontend tarafında `getErrorMessage` utility'si kullanılarak kullanıcıya teknik olmayan, anlamlı mesajlar gösterilir.
+1. **Multi-tenancy** — Her kayıt = bir Klinik; tüm sorgular `userId` ile izole.
+2. **Slug Sistemi** — Klinisyene benzersiz slug (`ahmet-kaya`). Public booking URL: `/booking/{slug}`.
+3. **JWT Refresh Rotation** — Access (15dk) + Refresh (7gün, DB'de + rotation). 401'de axios otomatik refresh dener.
+4. **Otomasyon** — Randevu oluştur/iptal/anket olaylarında Activepieces webhook'u tetiklenir.
+5. **24h / 2h Hatırlatma** — Scheduler cron'u onaylanmış randevular için bayraklı (idempotent) gönderim yapar.
+6. **Tek Kullanımlık Anket Linki** — `surveyToken` ile public POST doğrulanır.
+7. **Şifre Sıfırlama** — Token tabanlı (1 saat TTL), şifre değişince tüm session'lar revoke edilir.
 
-  ---
+---
 
-📂 Proje Yapısı
+## 🛡 Güvenlik Notları
 
+- `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `DATABASE_URL` zorunlu — yoksa server **başlamaz** (fail-fast).
+- Helmet CSP aktif (style/font için CDN whitelist'i var).
+- Auth endpoint'lerine sıkı rate limit: login/register 10/dk, forgot/reset 3/15dk.
+- Logo upload: mimetype whitelist + 5 MB limit.
+- Survey public endpoint: yalnızca scheduler'ın ürettiği `surveyToken` ile yanıtlanabilir.
 
-Backend (/src)
-- controllers/: API mantığının bulunduğu yer (Auth, Randevu, Hasta, Stats, Webhooks).
-- services/:
-    - scheduler.ts: 24 saat ve 2 saat kala çalışan SMS/Email hatırlatma cron jobları.
-    - activepieces.ts: Otomasyon akışlarını tetikleyen webhook göndericisi.
-- routes/: Fastify endpoint tanımlamaları.
-- prisma/schema.prisma: Veritabanı modelleri (User, Patient, Appointment, SessionNote, Survey vb.).
+---
 
+## 🧪 Yararlı Komutlar
 
-Frontend (/src)
-- pages/: Sayfa bileşenleri (Dashboard, Calendar, Patients, Analytics, Settings).
-- store/: Zustand store'ları (Auth, Appointment, Patient). API çağrıları burada yönetilir.
-- services/: Axios instance ve endpoint tanımlamaları.
-- styles/theme.css: Global CSS değişkenleri ve renk paleti.
+```bash
+# Backend
+npm run dev               # tsx watch
+npm run build && npm start
+npx prisma studio         # DB tarayıcı
+npx prisma migrate dev    # şema değişince
+npm run db:seed           # demo veri
 
-  ---
+# Frontend
+npm run dev
+npm run build
+npm run lint
+```
 
-🔑 Önemli İş Akışları
+---
 
+## 📌 Yol Haritası
 
-1. Multi-Tenancy: Her kayıt olan kullanıcı bir "Klinik" sahibidir. Veriler userId üzerinden izole edilir.
-2. Slug Sistemi: Her klinisyene ismi üzerinden benzersiz bir slug (örn: ahmet-kaya) atanır. Bu slug, hastaların
-   dışarıdan randevu alabileceği public booking sayfası için kullanılır.
-3. Otomasyon (PRD 6.3): Randevu oluşturulduğunda veya iptal edildiğinde activepieces.ts üzerinden harici otomasyon
-   servislerine (SMS/Telegram vb.) sinyal gönderilir.
-4. Takvim Senkronizasyonu: Takvimdeki sürükle-bırak işlemleri anlık olarak backend'de startTime ve endTime günceller.
-
-  ---
-
-🛠 Yararlı Komutlar
-
-
-- npx prisma studio: Veritabanını tarayıcı üzerinden görüntülemek ve düzenlemek için.
-- npx prisma generate: Şemada değişiklik yaptıktan sonra Prisma client'ı güncellemek için.
-
-  ---
-
-
-Not: Bu proje DigitalOcean Studen Pack veya Hetzner VPS üzerinde self-hosted çalışacak şekilde tasarlanmıştır. Tüm
-mimari vendor lock-in (dışa bağımlılık) olmadan kurgulanmıştır.
+Detaylı satışa hazırlık planı için `KlinikOtomasyon_PRD_v3.1.docx` ve audit notlarına bakın. Faz 1 (stabilizasyon) bu commit'te tamamlandı; sonraki adımlar: SaaS plan + ödeme entegrasyonu, SMTP/SMS gerçek sağlayıcı, test paketi, Docker compose, CI/CD.

@@ -6,6 +6,7 @@ import AppointmentModal from '@/components/shared/AppointmentModal'
 import PatientModal from '@/components/shared/PatientModal'
 import { clinicService, type ClinicStats } from '@/services/clinic.service'
 import { isToday, startOfWeek, endOfWeek, isWithinInterval } from 'date-fns'
+import toast from 'react-hot-toast'
 
 const statusConfig = {
     confirmed: { label: 'Onaylı', color: '#10B981', bg: 'rgba(16,185,129,0.1)', icon: CheckCircle },
@@ -101,7 +102,7 @@ export default function DashboardPage() {
         { label: '+ Yeni Randevu', color: '#6366F1', bg: 'rgba(99,102,241,0.08)', action: () => setShowAppointment(true) },
         { label: '+ Yeni Hasta',   color: '#10B981', bg: 'rgba(16,185,129,0.08)', action: () => setShowPatient(true) },
         { label: '📋 Takvimi Görüntüle', color: '#F59E0B', bg: 'rgba(245,158,11,0.08)', action: () => navigate('/calendar') },
-        { label: '🔗 Booking Linkini Kopyala', color: '#8B5CF6', bg: 'rgba(139,92,246,0.08)', action: () => navigator.clipboard.writeText(bookingUrl).then(() => alert('Link kopyalandı!')).catch(() => alert(bookingUrl)) },
+        { label: '🔗 Booking Linkini Kopyala', color: '#8B5CF6', bg: 'rgba(139,92,246,0.08)', action: () => navigator.clipboard.writeText(bookingUrl).then(() => toast.success('Link kopyalandı')).catch(() => toast.error(bookingUrl)) },
     ]
 
     if (loading) return <div style={{ padding: 32, color: 'var(--cb-text)', fontFamily: "'Outfit', sans-serif" }}>Yükleniyor...</div>

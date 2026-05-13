@@ -10,6 +10,15 @@ import fs from 'fs'
 import { routes } from './routes'
 import { initScheduler } from './services/scheduler'
 
+// ─── Fail-fast: kritik env değişkenleri eksikse ayağa kalkma ───────────────────
+const REQUIRED_ENV = ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'DATABASE_URL']
+for (const key of REQUIRED_ENV) {
+  if (!process.env[key] || process.env[key]!.length < 16) {
+    console.error(`❌ ${key} tanımlı değil veya çok kısa. .env dosyanızı kontrol edin.`)
+    process.exit(1)
+  }
+}
+
 const app = Fastify({
   bodyLimit: 10485760, // 10MB
   logger: {
@@ -23,8 +32,19 @@ const app = Fastify({
 async function bootstrap() {
   // ─── Plugins ──────────────────────────────────────────────────────────────
   await app.register(helmet, {
-    contentSecurityPolicy: false,
-    crossOriginResourcePolicy: { policy: "cross-origin" }, // Resimlerin frontend tarafından çekilmesini sağlar
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc:  ["'self'"],
+        styleSrc:   ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        fontSrc:    ["'self'", 'https://fonts.gstatic.com', 'data:'],
+        imgSrc:     ["'self'", 'data:', 'blob:', 'https:'],
+        connectSrc: ["'self'"],
+        objectSrc:  ["'none'"],
+        frameAncestors: ["'none'"],
+      },
+    },
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
   })
 
   await app.register(cors, {
@@ -34,21 +54,16 @@ async function bootstrap() {
     credentials: true,
   })
 
+  // Genel rate limit (auth route'ları için stricter limit per-route'da override edilir)
   await app.register(rateLimit, {
-    max: 100,
+    global: true,
+    max: 200,
     timeWindow: '1 minute',
-    // Auth endpoint'lerine daha sıkı limit
-    keyGenerator: (req) => {
-      if (req.url?.includes('/auth/')) return `auth:${req.ip}`
-      return req.ip
-    },
+    keyGenerator: (req) => req.ip,
   })
 
   await app.register(jwt, {
-    secret: {
-      private: process.env.JWT_ACCESS_SECRET ?? 'fallback_secret_change_in_prod',
-      public:  process.env.JWT_ACCESS_SECRET ?? 'fallback_secret_change_in_prod',
-    },
+    secret: process.env.JWT_ACCESS_SECRET!,
   })
 
   await app.register(multipart, {

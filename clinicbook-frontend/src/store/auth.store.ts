@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { authService } from '@/services/auth.service'
+import { tokenStorage } from '@/services/api'
 import { getErrorMessage } from '@/utils/error'
 import type { User, LoginRequest, RegisterRequest } from '@/types'
 
@@ -22,27 +23,22 @@ export const useAuthStore = create<AuthState>((set) => {
         set({ user: null, isAuthenticated: false })
     })
 
-    const token = localStorage.getItem('accessToken')
-
     return {
         user: null,
-        isAuthenticated: !!token,
+        isAuthenticated: !!tokenStorage.getAccess(),
         isLoading: false,
         error: null,
 
         checkAuth: async () => {
-            const token = localStorage.getItem('accessToken')
-            if (!token) {
+            if (!tokenStorage.getAccess()) {
                 set({ isAuthenticated: false, user: null })
                 return
             }
-            
             try {
-                // Backend'den mevcut kullanıcıyı çekip doğrula
                 const user = await authService.me()
                 set({ user, isAuthenticated: true })
-            } catch (err) {
-                localStorage.removeItem('accessToken')
+            } catch {
+                tokenStorage.clear()
                 set({ isAuthenticated: false, user: null })
             }
         },
@@ -51,7 +47,7 @@ export const useAuthStore = create<AuthState>((set) => {
             set({ isLoading: true, error: null })
             try {
                 const response = await authService.login(data)
-                localStorage.setItem('accessToken', response.accessToken)
+                tokenStorage.set(response.accessToken, response.refreshToken)
                 set({ user: response.user, isAuthenticated: true, isLoading: false })
             } catch (err) {
                 set({ error: getErrorMessage(err), isLoading: false })
@@ -62,7 +58,7 @@ export const useAuthStore = create<AuthState>((set) => {
             set({ isLoading: true, error: null })
             try {
                 const response = await authService.register(data)
-                localStorage.setItem('accessToken', response.accessToken)
+                tokenStorage.set(response.accessToken, response.refreshToken)
                 set({ user: response.user, isAuthenticated: true, isLoading: false })
             } catch (err) {
                 set({ error: getErrorMessage(err), isLoading: false })
@@ -75,7 +71,7 @@ export const useAuthStore = create<AuthState>((set) => {
             } catch {
                 // Backend erişilemese bile local'i temizle
             }
-            localStorage.removeItem('accessToken')
+            tokenStorage.clear()
             set({ user: null, isAuthenticated: false })
         },
 

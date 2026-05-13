@@ -34,10 +34,11 @@ export const CreateAppointmentSchema = z.object({
   patientId: z.string().optional(),
   guestName: z.string().optional(),
   guestPhone: z.string().optional(),
-  guestEmail: z.string().email().optional(),
+  guestEmail: z.string().email().optional().or(z.literal('')),
   startTime: z.string().datetime(),
   endTime: z.string().datetime(),
   notes: z.string().optional(),
+  status: z.enum(['pending', 'confirmed', 'cancelled', 'completed', 'no_show']).optional(),
 }).refine(
   data => data.patientId || data.guestName,
   { message: 'patientId veya guestName zorunlu' }
@@ -48,6 +49,7 @@ export const UpdateAppointmentSchema = z.object({
   endTime: z.string().datetime().optional(),
   notes: z.string().optional(),
   patientId: z.string().optional(),
+  status: z.enum(['pending', 'confirmed', 'cancelled', 'completed', 'no_show']).optional(),
 })
 
 export const UpdateStatusSchema = z.object({
@@ -138,6 +140,8 @@ export const UpdateSessionNoteSchema = z.object({
 
 export type RegisterInput          = z.infer<typeof RegisterSchema>
 export type LoginInput             = z.infer<typeof LoginSchema>
+export type ForgotPasswordInput    = z.infer<typeof ForgotPasswordSchema>
+export type ResetPasswordInput     = z.infer<typeof ResetPasswordSchema>
 export type CreateAppointmentInput = z.infer<typeof CreateAppointmentSchema>
 export type UpdateAppointmentInput = z.infer<typeof UpdateAppointmentSchema>
 export type UpdateStatusInput      = z.infer<typeof UpdateStatusSchema>

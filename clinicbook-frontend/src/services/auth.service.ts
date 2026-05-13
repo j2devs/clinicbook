@@ -1,5 +1,5 @@
-import api from './api'
-import type { LoginRequest, RegisterRequest, AuthResponse } from '../types'
+import api, { tokenStorage } from './api'
+import type { LoginRequest, RegisterRequest, AuthResponse, User } from '../types'
 
 export const authService = {
     login: async (data: LoginRequest): Promise<AuthResponse> => {
@@ -13,8 +13,9 @@ export const authService = {
     },
 
     logout: async (): Promise<void> => {
-        await api.post('/auth/logout')
-        localStorage.removeItem('accessToken')
+        const refreshToken = tokenStorage.getRefresh()
+        await api.post('/auth/logout', { refreshToken })
+        tokenStorage.clear()
     },
 
     forgotPassword: async (email: string): Promise<void> => {
@@ -25,8 +26,8 @@ export const authService = {
         await api.post('/auth/reset-password', { token, password })
     },
 
-    me: async (): Promise<any> => {
-        const response = await api.get('/clinics/me')
-        return response.data.clinic
+    me: async (): Promise<User> => {
+        const response = await api.get('/auth/me')
+        return response.data.user
     },
-    }
+}

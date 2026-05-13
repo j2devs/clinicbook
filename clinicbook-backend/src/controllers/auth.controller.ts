@@ -1,12 +1,13 @@
 import { FastifyRequest, FastifyReply } from 'fastify'
 import bcrypt from 'bcryptjs'
+import crypto from 'crypto'
 import { prisma } from '../utils/prisma'
 import {
   signAccessToken, generateRefreshToken,
   saveRefreshToken, revokeRefreshToken, revokeAllRefreshTokens, cleanExpiredTokens,
 } from '../utils/jwt'
 import { generateUniqueSlug } from '../utils/slug'
-import type { RegisterInput, LoginInput } from '../types/schemas'
+import type { RegisterInput, LoginInput, ForgotPasswordInput, ResetPasswordInput } from '../types/schemas'
 
 export async function register(req: FastifyRequest<{ Body: RegisterInput }>, reply: FastifyReply) {
   const { email, password, firstName, lastName, profession } = req.body
@@ -106,6 +107,70 @@ export async function logoutAll(req: FastifyRequest, reply: FastifyReply) {
   const { userId } = req.user as { userId: string }
   await revokeAllRefreshTokens(userId)
   return reply.send({ message: 'Tüm cihazlardan çıkış yapıldı' })
+}
+
+// ─── Şifre Sıfırlama ─────────────────────────────────────────────────────────
+
+export async function forgotPassword(
+  req: FastifyRequest<{ Body: ForgotPasswordInput }>,
+  reply: FastifyReply
+) {
+  const { email } = req.body
+
+  // Enumeration'ı önlemek için kullanıcı varlığını sızdırma; her durumda aynı yanıt.
+  const user = await prisma.user.findUnique({ where: { email } })
+
+  if (user) {
+    const token = crypto.randomBytes(32).toString('hex')
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000) // 1 saat
+
+    await prisma.passwordResetToken.create({
+      data: { token, userId: user.id, expiresAt },
+    })
+
+    const resetLink = `${process.env.FRONTEND_URL ?? 'http://localhost:5173'}/reset-password?token=${token}`
+
+    // TODO: SMTP entegrasyonu (Faz 3). Şimdilik log + opsiyonel Activepieces tetikleyici.
+    req.log.info({ email, resetLink }, '[ForgotPassword] Reset link generated')
+    console.log(`\n📧 [DEV] Şifre sıfırlama linki: ${resetLink}\n`)
+  }
+
+  return reply.send({
+    message: 'Eğer bu e-postaya kayıtlı bir hesap varsa, sıfırlama bağlantısı gönderildi.',
+  })
+}
+
+export async function resetPassword(
+  req: FastifyRequest<{ Body: ResetPasswordInput }>,
+  reply: FastifyReply
+) {
+  const { token, password } = req.body
+
+  const record = await prisma.passwordResetToken.findUnique({
+    where: { token },
+    include: { user: true },
+  })
+
+  if (!record || record.usedAt || record.expiresAt < new Date()) {
+    return reply.status(400).send({ message: 'Token geçersiz veya süresi dolmuş' })
+  }
+
+  const hashedPassword = await bcrypt.hash(password, 12)
+
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: record.userId },
+      data: { password: hashedPassword },
+    }),
+    prisma.passwordResetToken.update({
+      where: { id: record.id },
+      data: { usedAt: new Date() },
+    }),
+    // Güvenlik: şifre değişince tüm refresh token'ları geçersiz kıl
+    prisma.refreshToken.deleteMany({ where: { userId: record.userId } }),
+  ])
+
+  return reply.send({ message: 'Şifre başarıyla güncellendi' })
 }
 
 export async function me(req: FastifyRequest, reply: FastifyReply) {

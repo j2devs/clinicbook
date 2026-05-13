@@ -1,8 +1,17 @@
 import { useState, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
-import { bookingService } from '@/services/booking.service'
+import { bookingService, type PublicProfile, type AvailabilityMap } from '@/services/booking.service'
 
 const DAYS_SHORT = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz']
+
+const PROFESSION_LABELS: Record<string, string> = {
+  physiotherapist: 'Fizyoterapist',
+  psychologist:    'Psikolog',
+  dentist:         'Diş Hekimi',
+  doctor:          'Doktor',
+  dietitian:       'Diyetisyen',
+  other:           'Uzman',
+}
 
 type Step = 1 | 2 | 3 | 4
 
@@ -13,16 +22,16 @@ export default function BookingPage() {
   const [selectedTime, setSelectedTime] = useState<string | null>(null)
   const [weekOffset, setWeekOffset] = useState(0)
   const [form, setForm] = useState({ name: '', phone: '', email: '', notes: '' })
-  const [profile, setProfile] = useState<any>(null)
-  const [availability, setAvailability] = useState<Record<string, string[]>>({})
+  const [profile, setProfile] = useState<PublicProfile | null>(null)
+  const [availability, setAvailability] = useState<AvailabilityMap>({})
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     if (!slug) return
     const fetchProfile = async () => {
       try {
-        const res = await bookingService.getProfile(slug)
-        setProfile((res as any).profile)
+        const profile = await bookingService.getProfile(slug)
+        setProfile(profile)
       } catch (err) {
         console.error(err)
       } finally {
@@ -36,14 +45,19 @@ export default function BookingPage() {
     if (!slug) return
     const fetchAvailability = async () => {
       try {
-        const res = await bookingService.getAvailability(slug, '')
-        setAvailability((res as any).availability)
+        // Görüntülenen haftanın ilk gününü gönder; backend 7 günlük slot döner
+        const now = new Date()
+        const weekStart = new Date(now)
+        weekStart.setDate(now.getDate() - now.getDay() + 1 + weekOffset * 7)
+        const from = weekStart.toISOString().slice(0, 10)
+        const availability = await bookingService.getAvailability(slug, undefined, from)
+        setAvailability(prev => ({ ...prev, ...availability }))
       } catch (err) {
         console.error(err)
       }
     }
     fetchAvailability()
-  }, [slug])
+  }, [slug, weekOffset])
 
   const today = new Date()
   const startOfWeek = new Date(today)
@@ -70,10 +84,15 @@ export default function BookingPage() {
     setStep(3)
   }
 
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+
   const handleSubmit = async () => {
     if (!form.name.trim() || !form.phone.trim() || !slug || !selectedDate || !selectedTime) return
+    setSubmitting(true)
+    setSubmitError(null)
     try {
-      const startTime = `${selectedDate}T${selectedTime}:00`
+      const startTime = new Date(`${selectedDate}T${selectedTime}:00`).toISOString()
       await bookingService.book(slug, {
         guestName: form.name,
         guestPhone: form.phone,
@@ -82,8 +101,11 @@ export default function BookingPage() {
         notes: form.notes
       })
       setStep(4)
-    } catch (err) {
-      alert('Randevu oluşturulurken bir hata oluştu. Lütfen tekrar deneyin.')
+    } catch (err: any) {
+      const msg = err?.response?.data?.message
+      setSubmitError(typeof msg === 'string' ? msg : 'Randevu oluşturulamadı. Bu saat artık dolmuş olabilir.')
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -150,8 +172,12 @@ export default function BookingPage() {
                 <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: 'var(--cb-text)' }}>
                   {profile.firstName} {profile.lastName}
                 </h1>
-                <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--cb-primary)', fontWeight: 600 }}>{profile.profession}</p>
-                <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--cb-text-faint)' }}>📍 {profile.address}</p>
+                <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--cb-primary)', fontWeight: 600 }}>
+                  {PROFESSION_LABELS[profile.profession] ?? profile.profession}
+                </p>
+                {profile.address && (
+                    <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--cb-text-faint)' }}>📍 {profile.address}</p>
+                )}
               </div>
             </div>
             {profile.about && (
@@ -310,20 +336,30 @@ export default function BookingPage() {
                   ))}
                 </div>
 
+                {submitError && (
+                    <div style={{
+                      margin: '12px 0 0', padding: '10px 12px', borderRadius: 10,
+                      background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.25)',
+                      color: '#EF4444', fontSize: 13,
+                    }}>
+                      {submitError}
+                    </div>
+                )}
+
                 <p style={{ margin: '20px 0', fontSize: 12, color: 'var(--cb-text-faint)', lineHeight: 1.6 }}>
                   Randevu oluşturarak kişisel verilerinizin KVKK kapsamında işlenmesini kabul etmiş olursunuz.
                 </p>
 
-                <button onClick={handleSubmit} disabled={!form.name.trim() || !form.phone.trim()} style={{
+                <button onClick={handleSubmit} disabled={submitting || !form.name.trim() || !form.phone.trim()} style={{
                   width: '100%', padding: '14px', borderRadius: 12, border: 'none',
-                  background: form.name.trim() && form.phone.trim()
+                  background: !submitting && form.name.trim() && form.phone.trim()
                       ? 'linear-gradient(135deg, var(--cb-primary), var(--cb-primary-end))'
                       : 'var(--cb-border)',
-                  color: form.name.trim() && form.phone.trim() ? '#fff' : 'var(--cb-text-faint)',
-                  cursor: form.name.trim() && form.phone.trim() ? 'pointer' : 'not-allowed',
+                  color: !submitting && form.name.trim() && form.phone.trim() ? '#fff' : 'var(--cb-text-faint)',
+                  cursor: !submitting && form.name.trim() && form.phone.trim() ? 'pointer' : 'not-allowed',
                   fontSize: 15, fontWeight: 700, fontFamily: 'inherit', transition: 'all 0.2s',
                 }}>
-                  Randevuyu Onayla
+                  {submitting ? 'Gönderiliyor...' : 'Randevuyu Onayla'}
                 </button>
               </div>
           )}

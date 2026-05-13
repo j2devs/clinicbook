@@ -30,11 +30,11 @@ export async function getPublicProfile(
 
 // GET /api/public/:slug/availability?date=2026-03-13
 export async function getAvailability(
-  req: FastifyRequest<{ Params: { slug: string }; Querystring: { date?: string } }>,
+  req: FastifyRequest<{ Params: { slug: string }; Querystring: { date?: string; from?: string } }>,
   reply: FastifyReply
 ) {
   const { slug } = req.params
-  const { date } = req.query
+  const { date, from } = req.query
 
   const user = await prisma.user.findUnique({
     where: { slug },
@@ -49,10 +49,17 @@ export async function getAvailability(
     return reply.status(404).send({ message: 'Profil bulunamadı' })
   }
 
-  // Tarih verilmediyse önümüzdeki 14 gün için müsaitlik döndür
+  // Tarih verilmediyse önümüzdeki 14 gün; from verilirse o tarihten 7 gün
   const targetDates: string[] = []
   if (date) {
     targetDates.push(date)
+  } else if (from) {
+    const fromDate = new Date(from)
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(fromDate)
+      d.setDate(fromDate.getDate() + i)
+      targetDates.push(d.toISOString().slice(0, 10))
+    }
   } else {
     for (let i = 0; i < 14; i++) {
       const d = new Date()

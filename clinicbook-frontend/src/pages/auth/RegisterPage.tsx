@@ -5,9 +5,11 @@ import type { Profession } from '../../types'
 
 const professions: { value: Profession; label: string }[] = [
     { value: 'physiotherapist', label: 'Fizyoterapist' },
-    { value: 'dentist', label: 'Diş Hekimi' },
-    { value: 'psychologist', label: 'Psikolog' },
-    { value: 'other', label: 'Diğer' },
+    { value: 'psychologist',    label: 'Psikolog' },
+    { value: 'dentist',         label: 'Diş Hekimi' },
+    { value: 'doctor',          label: 'Doktor' },
+    { value: 'dietitian',       label: 'Diyetisyen' },
+    { value: 'other',           label: 'Diğer' },
 ]
 
 export default function RegisterPage() {

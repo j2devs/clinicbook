@@ -5,6 +5,7 @@ import { useAuthStore } from '@/store'
 import LoginPage from '@/pages/auth/LoginPage'
 import RegisterPage from '@/pages/auth/RegisterPage'
 import ForgotPasswordPage from '@/pages/auth/ForgotPasswordPage'
+import ResetPasswordPage from '@/pages/auth/ResetPasswordPage'
 
 // App Pages
 import DashboardPage from '@/pages/dashboard/DashboardPage'
@@ -48,6 +49,9 @@ export default function Router() {
                 } />
                 <Route path="/forgot-password" element={
                     <GuestRoute><ForgotPasswordPage /></GuestRoute>
+                } />
+                <Route path="/reset-password" element={
+                    <GuestRoute><ResetPasswordPage /></GuestRoute>
                 } />
 
                 {/* Protected — App */}
